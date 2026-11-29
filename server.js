@@ -220,7 +220,7 @@ io.on('connection', (socket) => {
 
   // Passageiro ou motorista pede para acompanhar UMA corrida (o servidor confere se é dele)
   socket.on('entrar_corrida', async (dados, ack) => {
-    const responder = typeof ack === 'function' ? ack : () => {};
+    const responder = typeof ack === 'function' ? ack : () => { };
     try {
       const usuario = socket.data.usuario;
       if (!usuario) return responder({ ok: false, erro: 'Login necessário.' });
@@ -313,7 +313,7 @@ io.on('connection', (socket) => {
       if (corrida && corrida.motoristaId === motoristaId) {
         io.to(salaCorrida(corrida.id)).emit('motorista_chegou_local', { pedidoId: corrida.id });
       }
-    } catch (err) {}
+    } catch (err) { }
   });
   // Aceite, embarque, finalização e cancelamento só saem do servidor, pelas rotas oficiais.
 });
@@ -718,8 +718,53 @@ app.get('/api/patrocinadores/ativos', async (req, res) => {
   }
 });
 
+// ----------------------------------------------------------------------------
+// Proteções do portal de anúncios (anuncie.html é público, sem login)
+// ----------------------------------------------------------------------------
+const limitarCheckoutBanner = criarLimitador({
+  janelaMs: 60 * 60 * 1000,
+  max: 5,
+  mensagem: 'Muitos pedidos de anúncio deste aparelho. Tente novamente em 1 hora.'
+});
+
+const limitarInteracaoBanner = criarLimitador({
+  janelaMs: 15 * 60 * 1000,
+  max: 120,
+  mensagem: 'Muitas interações. Aguarde alguns minutos.'
+});
+
+const MAX_IMAGEM_BANNER = 1_500_000; // ~1 MB em base64
+
+function imagemBannerValida(valor) {
+  return typeof valor === 'string'
+    && /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(valor)
+    && valor.length <= MAX_IMAGEM_BANNER;
+}
+
+function linkWhatsappValido(valor) {
+  const v = String(valor || '').trim();
+  return !v || /^https:\/\/(wa\.me|api\.whatsapp\.com)\/[^\s"'<>]{1,300}$/i.test(v);
+}
+
+const textoBanner = (valor, max) => String(valor ?? '').replace(/[<>]/g, '').trim().slice(0, max);
+
+// Banners criados pelo portal e NUNCA pagos são apagados depois de 24h (não enchem o banco)
+async function limparBannersNaoPagos() {
+  try {
+    await sql`
+      DELETE FROM patrocinadores_banners
+      WHERE ativo = FALSE
+        AND pix_txid IS NOT NULL
+        AND expira_em IS NULL
+        AND criado_em < NOW() - INTERVAL '24 hours';
+    `;
+  } catch (e) { }
+}
+setTimeout(limparBannersNaoPagos, 2 * 60 * 1000).unref();
+setInterval(limparBannersNaoPagos, 6 * 60 * 60 * 1000).unref();
+
 // Portal externo (anuncie.html): cria banner pendente e gera PIX no Mercado Pago
-app.post('/api/patrocinadores/checkout-pix', async (req, res) => {
+app.post('/api/patrocinadores/checkout-pix', limitarCheckoutBanner, async (req, res) => {
   try {
     const {
       plano = 'mensal_vip',
@@ -732,8 +777,14 @@ app.post('/api/patrocinadores/checkout-pix', async (req, res) => {
       imagem_base64
     } = req.body || {};
 
-    if (!nome_empresa || !titulo_oferta || !imagem_base64) {
+    if (!textoBanner(nome_empresa, 100) || !textoBanner(titulo_oferta, 120) || !imagem_base64) {
       return res.status(400).json({ erro: 'Preencha o nome da empresa, o título da oferta e a arte do banner.' });
+    }
+    if (!imagemBannerValida(imagem_base64)) {
+      return res.status(400).json({ erro: 'A arte precisa ser uma imagem (JPG, PNG ou WEBP) de até 1 MB.' });
+    }
+    if (!linkWhatsappValido(whatsapp_link)) {
+      return res.status(400).json({ erro: 'O link do WhatsApp precisa começar com https://wa.me/' });
     }
 
     const ehVip = String(plano).toLowerCase() === 'mensal_vip';
@@ -746,13 +797,13 @@ app.post('/api/patrocinadores/checkout-pix', async (req, res) => {
         nome_empresa, titulo_oferta, categoria, descricao, cupom_codigo,
         whatsapp_link, imagem_base64, exibir_popup, prioridade, ativo,
         plano, valor_pago
-      ) VALUES (
-        ${String(nome_empresa).trim()},
-        ${String(titulo_oferta).trim()},
-        ${String(categoria).trim()},
-        ${String(descricao).trim()},
-        ${String(cupom_codigo).trim().toUpperCase()},
-        ${String(whatsapp_link).trim()},
+           ) VALUES (
+        ${textoBanner(nome_empresa, 100)},
+        ${textoBanner(titulo_oferta, 120)},
+        ${textoBanner(categoria, 40) || 'destaque'},
+        ${textoBanner(descricao, 500)},
+        ${textoBanner(cupom_codigo, 30).toUpperCase()},
+        ${String(whatsapp_link || '').trim()},
         ${imagem_base64},
         ${exibirPopup},
         ${prioridade},
@@ -821,10 +872,11 @@ app.post('/api/patrocinadores/checkout-pix', async (req, res) => {
 });
 
 // Consulta de status do banner no portal anuncie.html
-app.get('/api/patrocinadores/status/:id', async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
+app.post('/api/patrocinadores/:id/interacao', limitarInteracaoBanner, async (req, res) => {
   try {
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.json({ sucesso: false });
+    
     if (!Number.isFinite(id) || id <= 0) {
       return res.status(400).json({ erro: 'ID inválido.' });
     }
@@ -985,7 +1037,7 @@ app.delete('/api/patrocinadores/admin/:id', autenticarAdminLocal, async (req, re
 // ============================================================================
 app.use([
   '/api/auth/login', '/api/auth/login-motorista', '/api/usuarios/login', '/api/usuarios/login-motorista',
-   '/api/auth/esqueci-senha', '/api/auth/redefinir-senha', '/api/usuarios/esqueci-senha', '/api/usuarios/redefinir-senha',
+  '/api/auth/esqueci-senha', '/api/auth/redefinir-senha', '/api/usuarios/esqueci-senha', '/api/usuarios/redefinir-senha',
   '/api/auth/excluir-conta', '/api/usuarios/excluir-conta'
 ], limitarLogin);
 
