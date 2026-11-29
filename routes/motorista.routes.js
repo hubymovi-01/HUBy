@@ -443,8 +443,15 @@ router.put('/status-online', ...doMotorista, async (req, res) => {
   try {
     const online = Boolean(req.body?.online);
 
-    if (online && req.motorista.status_aprovacao !== 'aprovado') {
-      return res.status(403).json({
+    // Selfie de verificação obrigatória a cada 12 horas para ficar online
+    if (online) {
+      const selfieEm = req.motorista.ultima_selfie_em ? new Date(req.motorista.ultima_selfie_em).getTime() : 0;
+      if (!selfieEm || Date.now() - selfieEm > 12 * 60 * 60 * 1000) {
+        return res.status(403).json({ erro: 'Faça a selfie de verificação para ficar online.', precisaSelfie: true, online: false });
+      }
+    }
+
+    if (online && req.motorista.status_aprovacao !== 'aprovado') {      return res.status(403).json({
         erro: req.motorista.status_aprovacao === 'recusado'
           ? 'Seu cadastro foi recusado. Fale com o suporte HUBy.'
           : 'Seu cadastro ainda está em análise. Você poderá ficar online assim que for aprovado.'

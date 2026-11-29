@@ -9,6 +9,7 @@ let intervalAlertaChamada = null;
 let wakeLockSentinela = null;
 let gpsFallbackEmAndamento = false;
 let alternandoOnline = false;
+let jaPediuSelfiePeloServidor = false;
 let abaRadarAtual = 'agora'; // 'agora' | 'agendados'
 let ultimosPedidosAgora = [];
 let ultimosPedidosAgendados = [];
@@ -513,10 +514,20 @@ export async function alternarStatusOnline(forcarEstado = null) {
     });
     const data = await resp.json().catch(() => ({}));
 
-    if (!resp.ok) {
+       if (!resp.ok) {
+      // O servidor diz que a selfie venceu (ou foi feita em outro celular): abre a selfie uma vez e tenta de novo
+      if (data.precisaSelfie && novoStatus && !jaPediuSelfiePeloServidor) {
+        jaPediuSelfiePeloServidor = true;
+        localStorage.removeItem('huby_ultima_selfie_ts');
+        notificar('📸 Faça a selfie de verificação para ficar online.', 'alerta');
+        setTimeout(() => alternarStatusOnline(true), 300);
+        return estado.isOnline;
+      }
       notificar(data.erro || 'Não foi possível alterar seu status agora.', 'erro', 5000);
       return estado.isOnline;
     }
+
+    jaPediuSelfiePeloServidor = false;
 
     const confirmado = typeof data.online === 'boolean' ? data.online : novoStatus;
     aplicarEstadoVisualOnline(confirmado);

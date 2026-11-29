@@ -1715,8 +1715,16 @@ export default function pedidosRouter(io) {
       const onlineExplicito = req.body?.online;
       const novoStatus = typeof onlineExplicito === 'boolean' ? onlineExplicito : !mot.status_online;
 
-      if (novoStatus && !motoristaAprovado(mot)) {
+            if (novoStatus && !motoristaAprovado(mot)) {
         return res.status(403).json({ erro: 'Seu cadastro ainda está em análise. Você poderá ficar online após a aprovação.', online: false });
+      }
+
+      // Selfie de verificação obrigatória a cada 12 horas para ficar online (conferida aqui, no servidor)
+      if (novoStatus) {
+        const selfieEm = mot.ultima_selfie_em ? new Date(mot.ultima_selfie_em).getTime() : 0;
+        if (!selfieEm || Date.now() - selfieEm > 12 * 60 * 60 * 1000) {
+          return res.status(403).json({ erro: 'Faça a selfie de verificação para ficar online.', precisaSelfie: true, online: false });
+        }
       }
 
       await sql`
