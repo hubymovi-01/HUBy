@@ -151,13 +151,25 @@ router.post('/', autenticarToken, verificarAdmin, async (req, res) => {
   try {
     const { nome, multiplicador, centro_lat, centro_lng, raio_metros } = req.body;
 
-    if (!nome || !multiplicador || !centro_lat || !centro_lng) {
-      return res.status(400).json({ erro: 'Parâmetros incompletos para criação da zona.' });
+        const nomeLimpo = String(nome || '').replace(/[<>]/g, '').trim().slice(0, 100);
+    const mult = Number(String(multiplicador ?? '').replace(',', '.'));
+    const lat = Number(centro_lat);
+    const lng = Number(centro_lng);
+    const raio = Math.min(20000, Math.max(100, Number(raio_metros) || 2000));
+
+    if (!nomeLimpo) {
+      return res.status(400).json({ erro: 'Informe o nome da zona.' });
+    }
+    if (!Number.isFinite(mult) || mult < 1 || mult > 4) {
+      return res.status(400).json({ erro: 'O multiplicador deve ficar entre 1,0 e 4,0.' });
+    }
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) {
+      return res.status(400).json({ erro: 'Coordenadas do centro da zona inválidas.' });
     }
 
     const novaZona = await sql`
       INSERT INTO zonas_dinamicas (nome, multiplicador, centro_lat, centro_lng, raio_metros, ativa)
-      VALUES (${nome}, ${Number(multiplicador)}, ${Number(centro_lat)}, ${Number(centro_lng)}, ${Number(raio_metros) || 2000}, TRUE)
+      VALUES (${nomeLimpo}, ${Number(mult.toFixed(2))}, ${lat}, ${lng}, ${raio}, TRUE)
       RETURNING *;
     `;
 
