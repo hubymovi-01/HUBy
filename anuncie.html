@@ -3,460 +3,1262 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>HUBy Parceiros • Anuncie sua Empresa no App</title>
-  <meta name="theme-color" content="#090D16">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HUBy Parceiros • Anuncie sua empresa no app</title>
+  <meta name="description" content="Coloque o banner da sua empresa dentro do app HUBy. Assinatura mensal no cartão, com botão direto para o seu WhatsApp.">
+  <meta name="theme-color" content="#070B14">
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <style>
     :root {
-      --bg-dark: #090D16;
-      --card-dark: #121826;
-      --border: rgba(255, 255, 255, 0.1);
-      --emerald: #10B981;
-      --blue: #38BDF8;
-      --amber: #F59E0B;
-      --text-pri: #F8FAFC;
-      --text-sec: #94A3B8;
+      --bg: #070B14;
+      --bg-2: #0C1220;
+      --card: #111827;
+      --card-2: #161F31;
+      --linha: rgba(255, 255, 255, 0.08);
+      --linha-forte: rgba(255, 255, 255, 0.14);
+      --verde: #10B981;
+      --verde-claro: #34D399;
+      --verde-escuro: #02261C;
+      --azul: #38BDF8;
+      --ambar: #F59E0B;
+      --texto: #F1F5F9;
+      --texto-2: #94A3B8;
+      --texto-3: #64748B;
+      --erro: #F87171;
+      --raio: 20px;
+      --fonte: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
 
     body {
-      background: radial-gradient(circle at top right, #111E36 0%, var(--bg-dark) 55%);
-      color: var(--text-pri);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      min-height: 100vh;
-      padding: 20px 16px 48px;
-    }
-
-    .container {
-      max-width: 680px;
-      margin: 0 auto;
-    }
-
-    .top-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .brand {
-      font-size: 24px;
-      font-weight: 900;
-      letter-spacing: -0.5px;
-    }
-
-    .brand .hub { color: #FFF; }
-    .brand .y { color: var(--emerald); }
-    .brand .tag {
-      font-size: 10px;
-      background: rgba(16, 185, 129, 0.16);
-      color: var(--emerald);
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      padding: 3px 8px;
-      border-radius: 999px;
-      vertical-align: middle;
-      margin-left: 6px;
-      font-weight: 800;
-    }
-
-    .hero {
-      text-align: center;
-      margin-bottom: 26px;
-    }
-
-    .hero h1 {
-      font-size: 24px;
-      font-weight: 900;
-      line-height: 1.25;
-      margin-bottom: 8px;
-    }
-
-    .hero p {
-      color: var(--text-sec);
-      font-size: 14px;
+      background: var(--bg);
+      color: var(--texto);
+      font-family: var(--fonte);
       line-height: 1.5;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
 
-    .planos-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 22px;
+    body.travado { overflow: hidden; }
+
+    .fundo {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(600px 400px at 85% -5%, rgba(16, 185, 129, 0.16), transparent 70%),
+        radial-gradient(500px 380px at -10% 35%, rgba(56, 189, 248, 0.08), transparent 70%),
+        var(--bg);
     }
 
-    @media (max-width: 520px) {
-      .planos-grid { grid-template-columns: 1fr; }
-    }
+    a { color: inherit; }
+    .container { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 20px; }
 
-    .plano-card {
-      background: var(--card-dark);
-      border: 2px solid var(--border);
-      border-radius: 18px;
-      padding: 16px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      position: relative;
-    }
-
-    .plano-card.ativo {
-      border-color: var(--emerald);
-      background: rgba(16, 185, 129, 0.08);
-      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.15);
-    }
-
-    .plano-badge {
-      position: absolute;
-      top: -10px;
-      right: 14px;
-      background: var(--amber);
-      color: #000;
-      font-size: 10px;
-      font-weight: 900;
-      padding: 3px 9px;
-      border-radius: 999px;
-    }
-
-    .plano-titulo {
-      font-size: 15px;
-      font-weight: 800;
-      margin-bottom: 4px;
-    }
-
-    .plano-preco {
-      font-size: 24px;
-      font-weight: 900;
-      color: var(--emerald);
-      margin-bottom: 8px;
-    }
-
-    .plano-preco small {
-      font-size: 12px;
-      color: var(--text-sec);
-      font-weight: 600;
-    }
-
-    .plano-lista {
-      list-style: none;
-      font-size: 12px;
-      color: #CBD5E1;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .card-form {
-      background: var(--card-dark);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 20px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-    }
-
-    .card-form h2 {
-      font-size: 17px;
-      font-weight: 800;
-      margin-bottom: 14px;
-      color: #FFF;
-    }
-
-    .form-group {
-      margin-bottom: 14px;
-    }
-
-    .form-group label {
-      display: block;
-      font-size: 11px;
-      font-weight: 800;
-      color: var(--text-sec);
-      text-transform: uppercase;
-      margin-bottom: 6px;
-    }
-
-    .form-group input,
-    .form-group select,
-    .form-group textarea {
-      width: 100%;
-      background: #090D16;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 12px;
-      padding: 12px 14px;
-      color: #FFF;
-      font-size: 14px;
-      outline: none;
-    }
-
-    .form-group input:focus,
-    .form-group select:focus,
-    .form-group textarea:focus {
-      border-color: var(--emerald);
-    }
-
-    .row-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    @media (max-width: 520px) {
-      .row-2 { grid-template-columns: 1fr; }
-    }
-
-    .upload-box {
+    /* ================= ENTRADA ANIMADA ================= */
+    .intro {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: var(--bg);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      background: rgba(16, 185, 129, 0.07);
-      border: 2px dashed rgba(16, 185, 129, 0.45);
-      border-radius: 14px;
-      padding: 18px;
-      cursor: pointer;
-      text-align: center;
+      gap: 14px;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
     }
 
-    .btn-primary {
-      width: 100%;
-      background: var(--emerald);
-      color: #02261C;
-      border: none;
-      border-radius: 14px;
-      padding: 15px;
-      font-size: 15px;
-      font-weight: 900;
-      cursor: pointer;
-      margin-top: 6px;
-      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);
+    .intro.saindo { opacity: 0; visibility: hidden; }
+
+    .intro-anel {
+      position: absolute;
+      width: 220px;
+      height: 220px;
+      border-radius: 50%;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      animation: anel 1.8s ease-out forwards;
+      opacity: 0;
     }
 
-    .btn-primary:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
+    .intro-anel.dois { animation-delay: 0.25s; }
+
+    @keyframes anel {
+      0% { transform: scale(0.4); opacity: 0.9; }
+      100% { transform: scale(2.4); opacity: 0; }
     }
 
-    /* TELA DO PIX GERADO */
-    .pix-box {
-      display: none;
-      text-align: center;
-      background: var(--card-dark);
-      border: 1.5px solid rgba(16, 185, 129, 0.45);
-      border-radius: 20px;
-      padding: 24px 18px;
-      margin-top: 16px;
-    }
+    .intro-logo { font-size: 54px; font-weight: 800; letter-spacing: -2px; display: flex; }
 
-    .qr-wrapper {
-      background: #FFF;
-      padding: 12px;
-      border-radius: 14px;
+    .intro-logo span {
       display: inline-block;
-      margin: 14px 0;
+      opacity: 0;
+      transform: translateY(24px) scale(0.9);
+      animation: letra 0.55s cubic-bezier(.2, .9, .3, 1.2) forwards;
     }
 
-    .qr-wrapper img {
-      width: 210px;
-      height: 210px;
+    .intro-logo span:nth-child(1) { animation-delay: 0.15s; }
+    .intro-logo span:nth-child(2) { animation-delay: 0.23s; }
+    .intro-logo span:nth-child(3) { animation-delay: 0.31s; }
+    .intro-logo span:nth-child(4) { animation-delay: 0.42s; color: var(--verde); }
+
+    @keyframes letra { to { opacity: 1; transform: translateY(0) scale(1); } }
+
+    .intro-sub {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 5px;
+      text-transform: uppercase;
+      color: var(--texto-2);
+      opacity: 0;
+      animation: subir 0.6s ease forwards 0.7s;
+    }
+
+    .intro-barra {
+      width: 120px;
+      height: 3px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      opacity: 0;
+      animation: subir 0.4s ease forwards 0.8s;
+    }
+
+    .intro-barra i {
       display: block;
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, var(--verde), var(--azul));
+      animation: carregar 1s ease forwards 0.9s;
     }
 
-    .copia-cola-box {
-      display: flex;
-      gap: 8px;
-      margin-top: 10px;
+    @keyframes carregar { to { width: 100%; } }
+
+    @keyframes subir {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
-    .copia-cola-box input {
-      flex: 1;
-      background: #090D16;
-      border: 1px solid var(--border);
-      color: var(--blue);
-      padding: 10px;
-      border-radius: 10px;
-      font-size: 12px;
+    .surgir { opacity: 0; transform: translateY(26px); transition: opacity 0.7s ease, transform 0.7s ease; }
+    .surgir.visivel { opacity: 1; transform: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .intro { display: none; }
+      .surgir { opacity: 1; transform: none; transition: none; }
+      html { scroll-behavior: auto; }
     }
 
-    .btn-copy {
-      background: var(--blue);
-      color: #02131D;
-      border: none;
-      border-radius: 10px;
-      padding: 0 14px;
-      font-weight: 900;
-      font-size: 12px;
-      cursor: pointer;
+    /* ================= TOPO ================= */
+    .topo {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(7, 11, 20, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--linha);
     }
 
-    .status-pill {
+    .topo .container { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+    .marca { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+    .marca b { font-size: 22px; font-weight: 800; letter-spacing: -0.8px; }
+    .marca b em { font-style: normal; color: var(--verde); }
+
+    .selo {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--verde-claro);
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+
+    .topo-acao {
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      color: var(--verde-escuro);
+      background: var(--verde);
+      padding: 9px 16px;
+      border-radius: 999px;
+      transition: transform 0.2s ease;
+    }
+
+    .topo-acao:hover { transform: translateY(-1px); }
+
+    /* ================= HERO ================= */
+    .hero { padding: 64px 0 40px; }
+    .hero-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 48px; align-items: center; }
+
+    .etiqueta {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      margin-top: 16px;
-      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--verde-claro);
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      padding: 6px 12px;
       border-radius: 999px;
-      background: rgba(245, 158, 11, 0.15);
-      color: var(--amber);
+      margin-bottom: 20px;
+    }
+
+    .etiqueta i { width: 7px; height: 7px; border-radius: 50%; background: var(--verde); animation: pulso 2s infinite; }
+
+    @keyframes pulso {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
+      70% { box-shadow: 0 0 0 9px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .hero h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.08; font-weight: 800; letter-spacing: -1.5px; margin-bottom: 18px; }
+
+    .hero h1 em {
+      font-style: normal;
+      background: linear-gradient(90deg, var(--verde-claro), var(--azul));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero p.lead { font-size: 17px; color: var(--texto-2); max-width: 520px; margin-bottom: 28px; }
+    .hero-botoes { display: flex; flex-wrap: wrap; gap: 12px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 800;
+      border-radius: 14px;
+      padding: 15px 22px;
+      border: none;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+
+    .btn:active { transform: scale(0.98); }
+
+    .btn-verde {
+      background: linear-gradient(135deg, var(--verde-claro), var(--verde));
+      color: var(--verde-escuro);
+      box-shadow: 0 10px 30px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-verde:hover { box-shadow: 0 14px 36px rgba(16, 185, 129, 0.42); transform: translateY(-1px); }
+    .btn-verde:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+    .btn-vidro { background: rgba(255, 255, 255, 0.05); color: var(--texto); border: 1px solid var(--linha-forte); }
+
+    .hero-garantias { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 26px; font-size: 13px; color: var(--texto-2); }
+    .hero-garantias span { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* Celular de demonstração */
+    .celular {
+      width: 270px;
+      margin: 0 auto;
+      background: #0A0F1A;
+      border: 1px solid var(--linha-forte);
+      border-radius: 38px;
+      padding: 12px;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 0 0 6px #05080F;
+      position: relative;
+      animation: flutuar 6s ease-in-out infinite;
+    }
+
+    @keyframes flutuar {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+
+    .celular-tela {
+      background: linear-gradient(180deg, #0F1726, #0A0F1A);
+      border-radius: 28px;
+      padding: 30px 14px 18px;
+      min-height: 470px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .celular-tela::before {
+      content: "";
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 70px;
+      height: 6px;
+      border-radius: 6px;
+      background: #1E293B;
+    }
+
+    .app-topo { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--texto-2); margin-bottom: 12px; }
+    .app-topo b { color: var(--texto); font-size: 15px; }
+    .app-topo b em { font-style: normal; color: var(--verde); }
+    .app-busca { background: var(--card-2); border-radius: 12px; padding: 10px 12px; font-size: 11px; color: var(--texto-3); margin-bottom: 14px; }
+    .app-rotulo { font-size: 10px; font-weight: 800; letter-spacing: 1px; color: var(--texto-3); text-transform: uppercase; margin-bottom: 8px; }
+
+    .banner { background: var(--card); border: 1px solid var(--linha); border-radius: 16px; overflow: hidden; }
+
+    .banner-img {
+      aspect-ratio: 16 / 8;
+      background: linear-gradient(135deg, #1E293B, #0F172A);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--texto-3);
+      font-size: 12px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .banner-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .banner-tag {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      font-size: 9px;
+      font-weight: 800;
+      color: #000;
+      background: var(--ambar);
+      padding: 3px 7px;
+      border-radius: 999px;
+    }
+
+    .banner-corpo { padding: 10px 12px 12px; }
+    .banner-empresa { font-size: 10px; font-weight: 700; color: var(--verde-claro); text-transform: uppercase; letter-spacing: 0.5px; }
+    .banner-titulo { font-size: 13px; font-weight: 800; margin: 2px 0 6px; line-height: 1.3; word-break: break-word; }
+    .banner-desc { font-size: 11px; color: var(--texto-2); margin-bottom: 8px; word-break: break-word; }
+    .banner-acoes { display: flex; gap: 6px; align-items: center; }
+
+    .banner-zap {
+      flex: 1;
+      background: #25D366;
+      color: #04260F;
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+      padding: 8px;
+      border-radius: 10px;
+    }
+
+    .banner-cupom {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--ambar);
+      border: 1px dashed rgba(245, 158, 11, 0.6);
+      padding: 7px 8px;
+      border-radius: 10px;
+      white-space: nowrap;
+      max-width: 50%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .app-fantasma { margin-top: 10px; height: 54px; border-radius: 14px; background: var(--card-2); opacity: 0.6; }
+
+    /* ================= SEÇÕES ================= */
+    section.bloco { padding: 56px 0; }
+    .titulo-secao { text-align: center; max-width: 620px; margin: 0 auto 36px; }
+    .titulo-secao small { font-size: 12px; font-weight: 800; letter-spacing: 2px; color: var(--verde-claro); text-transform: uppercase; }
+    .titulo-secao h2 { font-size: clamp(26px, 3.6vw, 36px); font-weight: 800; letter-spacing: -1px; line-height: 1.15; margin: 8px 0 10px; }
+    .titulo-secao p { color: var(--texto-2); font-size: 15px; }
+
+    .beneficios { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+
+    .beneficio {
+      background: linear-gradient(180deg, var(--card), rgba(17, 24, 39, 0.4));
+      border: 1px solid var(--linha);
+      border-radius: var(--raio);
+      padding: 24px;
+      transition: border-color 0.25s ease, transform 0.25s ease;
+    }
+
+    .beneficio:hover { border-color: rgba(16, 185, 129, 0.35); transform: translateY(-3px); }
+
+    .beneficio .icone {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+      margin-bottom: 16px;
+    }
+
+    .beneficio h3 { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+    .beneficio p { font-size: 14px; color: var(--texto-2); }
+
+    /* Planos */
+    .planos { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 820px; margin: 0 auto; }
+
+    .plano {
+      position: relative;
+      background: var(--card);
+      border: 1.5px solid var(--linha-forte);
+      border-radius: 24px;
+      padding: 28px 24px 24px;
+      cursor: pointer;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+      text-align: left;
+      font-family: inherit;
+      color: inherit;
+      width: 100%;
+    }
+
+    .plano:hover { transform: translateY(-3px); }
+
+    .plano.ativo {
+      border-color: var(--verde);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.1), var(--card) 60%);
+      box-shadow: 0 18px 50px rgba(16, 185, 129, 0.18);
+    }
+
+    .plano-fita {
+      position: absolute;
+      top: -12px;
+      left: 24px;
+      background: var(--ambar);
+      color: #000;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    .plano-topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .plano-nome { font-size: 18px; font-weight: 800; }
+
+    .plano-radio {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid var(--linha-forte);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+    }
+
+    .plano.ativo .plano-radio { border-color: var(--verde); background: var(--verde); }
+    .plano.ativo .plano-radio::after { content: "✓"; color: var(--verde-escuro); font-size: 12px; font-weight: 900; }
+
+    .plano-desc { font-size: 13px; color: var(--texto-2); margin-bottom: 18px; }
+    .plano-preco { display: flex; align-items: baseline; gap: 4px; margin-bottom: 18px; }
+    .plano-preco small { font-size: 16px; font-weight: 700; color: var(--texto-2); }
+    .plano-preco strong { font-size: 44px; font-weight: 800; letter-spacing: -2px; line-height: 1; }
+    .plano-preco span { font-size: 14px; color: var(--texto-2); font-weight: 600; }
+
+    .plano ul { list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+    .plano li { display: flex; gap: 10px; align-items: flex-start; }
+    .plano li::before { content: "✓"; color: var(--verde); font-weight: 900; flex-shrink: 0; }
+    .plano li.nao { color: var(--texto-3); }
+    .plano li.nao::before { content: "—"; color: var(--texto-3); }
+
+    .nota-planos { text-align: center; font-size: 13px; color: var(--texto-3); margin-top: 18px; }
+
+    /* Passos */
+    .passos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; counter-reset: passo; }
+    .passo { position: relative; padding: 22px 18px; background: var(--card); border: 1px solid var(--linha); border-radius: var(--raio); }
+
+    .passo::before {
+      counter-increment: passo;
+      content: counter(passo);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      font-weight: 800;
+      font-size: 15px;
+      color: var(--verde-escuro);
+      background: var(--verde);
+      margin-bottom: 14px;
+    }
+
+    .passo h3 { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
+    .passo p { font-size: 13px; color: var(--texto-2); }
+
+    /* ================= FORMULÁRIO ================= */
+    .anunciar-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 28px; align-items: start; }
+
+    .painel {
+      background: var(--card);
+      border: 1px solid var(--linha);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    .grupo-form { margin-bottom: 26px; }
+    .grupo-titulo { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 800; margin-bottom: 14px; }
+
+    .grupo-titulo i {
+      font-style: normal;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--verde-claro);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+
+    .campo { margin-bottom: 14px; }
+    .campo label { display: block; font-size: 12px; font-weight: 700; color: var(--texto-2); margin-bottom: 6px; }
+    .campo label span { color: var(--texto-3); font-weight: 500; }
+
+    .campo input,
+    .campo select,
+    .campo textarea {
+      width: 100%;
+      font-family: inherit;
+      background: var(--bg-2);
+      border: 1px solid var(--linha-forte);
+      border-radius: 12px;
+      padding: 13px 14px;
+      color: var(--texto);
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .campo textarea { resize: vertical; min-height: 76px; }
+
+    .campo input:focus,
+    .campo select:focus,
+    .campo textarea:focus {
+      border-color: var(--verde);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+    }
+
+    .campo .ajuda { font-size: 12px; color: var(--texto-3); margin-top: 5px; }
+    .campo.invalido input { border-color: var(--erro); }
+    .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    .upload {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 16px;
+      border: 1.5px dashed rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.05);
+      border-radius: 16px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .upload:hover { background: rgba(16, 185, 129, 0.09); }
+
+    .upload-icone {
+      width: 48px;
+      height: 48px;
+      flex-shrink: 0;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+    }
+
+    .upload strong { display: block; font-size: 14px; color: var(--verde-claro); }
+    .upload small { font-size: 12px; color: var(--texto-3); }
+
+    .pagamentos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .pagamento {
+      font-family: inherit;
+      color: inherit;
+      text-align: left;
+      background: var(--bg-2);
+      border: 1.5px solid var(--linha-forte);
+      border-radius: 14px;
+      padding: 14px;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .pagamento.ativo { border-color: var(--verde); background: rgba(16, 185, 129, 0.08); }
+    .pagamento b { display: block; font-size: 14px; margin-bottom: 2px; }
+    .pagamento span { font-size: 12px; color: var(--texto-2); }
+
+    .resumo {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-2);
+      border: 1px solid var(--linha);
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+
+    .resumo b { font-size: 18px; }
+    .aceite { font-size: 12px; color: var(--texto-3); text-align: center; margin-top: 12px; }
+    .aceite a { color: var(--texto-2); }
+
+    .msg-erro {
+      display: none;
+      background: rgba(248, 113, 113, 0.1);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: #FCA5A5;
+      font-size: 13px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+
+    .previa-fixa { position: sticky; top: 88px; }
+
+    .previa-rotulo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       font-size: 12px;
       font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--texto-2);
+      margin-bottom: 12px;
+    }
+
+    .previa-rotulo i { width: 7px; height: 7px; border-radius: 50%; background: var(--verde); animation: pulso 2s infinite; }
+    .previa-fixa .celular { animation: none; }
+
+    /* ================= TELAS DE PAGAMENTO ================= */
+    .tela-status { display: none; max-width: 520px; margin: 0 auto; text-align: center; }
+    .tela-status .painel { padding: 32px 24px; }
+
+    .status-icone {
+      width: 76px;
+      height: 76px;
+      margin: 0 auto 18px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 34px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .status-icone.ok { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.4); animation: estourar 0.6s ease; }
+
+    @keyframes estourar {
+      0% { transform: scale(0.6); }
+      60% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+
+    .tela-status h2 { font-size: 24px; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.5px; }
+    .tela-status p { color: var(--texto-2); font-size: 15px; }
+
+    .girando {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(245, 158, 11, 0.3);
+      border-top-color: var(--ambar);
+      border-radius: 50%;
+      animation: girar 0.9s linear infinite;
+      vertical-align: middle;
+    }
+
+    @keyframes girar { to { transform: rotate(360deg); } }
+
+    .pilula {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 18px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.12);
+      color: var(--ambar);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .pilula.ok { background: rgba(16, 185, 129, 0.14); color: var(--verde-claro); }
+
+    .qr { background: #FFF; padding: 12px; border-radius: 16px; display: inline-block; margin: 18px 0 10px; }
+    .qr img { width: 210px; height: 210px; display: block; }
+    .copia { display: flex; gap: 8px; margin-top: 12px; }
+
+    .copia input {
+      flex: 1;
+      min-width: 0;
+      font-family: inherit;
+      background: var(--bg-2);
+      border: 1px solid var(--linha-forte);
+      color: var(--azul);
+      padding: 11px;
+      border-radius: 12px;
+      font-size: 12px;
+    }
+
+    .copia button {
+      font-family: inherit;
+      background: var(--azul);
+      color: #02131D;
+      border: none;
+      border-radius: 12px;
+      padding: 0 16px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* ================= FAQ ================= */
+    .faq { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+    .faq details { background: var(--card); border: 1px solid var(--linha); border-radius: 16px; padding: 0 20px; transition: border-color 0.2s ease; }
+    .faq details[open] { border-color: rgba(16, 185, 129, 0.3); }
+
+    .faq summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 18px 0;
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary::after { content: "+"; font-size: 22px; color: var(--verde); transition: transform 0.2s ease; flex-shrink: 0; }
+    .faq details[open] summary::after { transform: rotate(45deg); }
+    .faq details p { padding: 0 0 18px; color: var(--texto-2); font-size: 14px; }
+
+    /* ================= RODAPÉ ================= */
+    .cta-final {
+      text-align: center;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(56, 189, 248, 0.08));
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      border-radius: 28px;
+      padding: 44px 24px;
+    }
+
+    .cta-final h2 { font-size: clamp(24px, 3.4vw, 34px); font-weight: 800; letter-spacing: -1px; margin-bottom: 10px; }
+    .cta-final p { color: var(--texto-2); margin-bottom: 22px; }
+
+    footer { border-top: 1px solid var(--linha); padding: 28px 0 40px; margin-top: 40px; font-size: 13px; color: var(--texto-3); }
+    footer .container { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+    footer a { color: var(--texto-2); text-decoration: none; }
+    footer a:hover { color: var(--texto); }
+
+    /* ================= TELAS MENORES ================= */
+    @media (max-width: 900px) {
+      .hero-grid, .anunciar-grid { grid-template-columns: 1fr; }
+      .hero { padding-top: 40px; text-align: center; }
+      .hero p.lead { margin-left: auto; margin-right: auto; }
+      .hero-botoes, .hero-garantias { justify-content: center; }
+      .beneficios { grid-template-columns: 1fr; }
+      .passos { grid-template-columns: 1fr 1fr; }
+      .previa-fixa { position: static; order: -1; }
+    }
+
+    @media (max-width: 600px) {
+      .container { padding: 0 16px; }
+      .topo-acao { display: none; }
+      .planos, .duas, .pagamentos { grid-template-columns: 1fr; }
+      .passos { grid-template-columns: 1fr; }
+      .painel { padding: 20px 16px; }
+      section.bloco { padding: 44px 0; }
+      .hero-visual { display: none; }
+      .btn { width: 100%; }
     }
   </style>
 </head>
 
-<body>
-  <div class="container">
-    <header class="top-bar">
-      <div class="brand">
-        <span class="hub">HUB</span><span class="y">y</span>
-        <span class="tag">PORTAL DO PARCEIRO</span>
-      </div>
-      <a href="./index.html" style="color: var(--text-sec); font-size: 12px; text-decoration: none; font-weight: 700;">← Voltar ao App</a>
-    </header>
+<body class="travado">
+  <div class="fundo"></div>
 
-    <section class="hero">
-      <h1>Divulgue sua empresa para milhares de passageiros todos os dias</h1>
-      <p>Publique seu banner oficial na vitrine e no pop-up inicial do aplicativo HUBy com ativação automática via PIX.</p>
+  <!-- ENTRADA ANIMADA -->
+  <div class="intro" id="intro" aria-hidden="true">
+    <div class="intro-anel"></div>
+    <div class="intro-anel dois"></div>
+    <div class="intro-logo"><span>H</span><span>U</span><span>B</span><span>y</span></div>
+    <div class="intro-sub">Portal do Parceiro</div>
+    <div class="intro-barra"><i></i></div>
+  </div>
+
+  <header class="topo">
+    <div class="container">
+      <a class="marca" href="#inicio">
+        <b>HUB<em>y</em></b>
+        <span class="selo">PARCEIROS</span>
+      </a>
+      <a class="topo-acao" href="#anunciar">Anunciar agora</a>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <!-- HERO -->
+    <section class="hero" id="inicio">
+      <div class="container hero-grid">
+        <div class="surgir">
+          <span class="etiqueta"><i></i> Vagas abertas para parceiros</span>
+          <h1>Sua empresa na tela de quem <em>anda pela cidade</em>.</h1>
+          <p class="lead">Publique o banner da sua loja dentro do app HUBy. Os passageiros veem sua oferta e falam com você direto no WhatsApp, com um toque.</p>
+          <div class="hero-botoes">
+            <a class="btn btn-verde" href="#anunciar">Quero anunciar →</a>
+            <a class="btn btn-vidro" href="#planos">Ver planos</a>
+          </div>
+          <div class="hero-garantias">
+            <span>💳 Assinatura no cartão</span>
+            <span>🔒 Pagamento pelo Mercado Pago</span>
+            <span>↩️ Cancele quando quiser</span>
+          </div>
+        </div>
+
+        <div class="hero-visual surgir">
+          <div class="celular">
+            <div class="celular-tela">
+              <div class="app-topo"><b>HUB<em>y</em></b><span>Olá! 👋</span></div>
+              <div class="app-busca">📍 Para onde vamos?</div>
+              <div class="app-rotulo">Parceiros HUBy</div>
+              <div class="banner">
+                <div class="banner-img" style="background: linear-gradient(135deg, #065F46, #0E7490);">
+                  <span class="banner-tag">DESTAQUE</span>
+                  <span style="color:#ECFDF5; font-weight:800; font-size:18px;">SUA MARCA AQUI</span>
+                </div>
+                <div class="banner-corpo">
+                  <div class="banner-empresa">Sua Empresa</div>
+                  <div class="banner-titulo">15% OFF para quem chegar de HUBy</div>
+                  <div class="banner-acoes">
+                    <div class="banner-zap">💬 Chamar no WhatsApp</div>
+                    <div class="banner-cupom">HUBY15</div>
+                  </div>
+                </div>
+              </div>
+              <div class="app-fantasma"></div>
+              <div class="app-fantasma"></div>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <!-- SELEÇÃO DE PLANO -->
-    <div class="planos-grid" id="listaPlanos">
-      <div class="plano-card ativo" data-plano="mensal_vip" data-valor="150.00">
-        <span class="plano-badge">🔥 MAIS ESCOLHIDO</span>
-        <div class="plano-titulo">Plano Mensal VIP</div>
-        <div class="plano-preco">R$ 150,00 <small>/ 30 dias</small></div>
-        <ul class="plano-lista">
-          <li>✅ Banner na Vitrine de Parceiros</li>
-          <li>✅ Destaque no Pop-up ao abrir o app</li>
-          <li>✅ Botão direto para seu WhatsApp</li>
-          <li>✅ Cupom de desconto exclusivo</li>
-        </ul>
+    <!-- BENEFÍCIOS -->
+    <section class="bloco">
+      <div class="container">
+        <div class="titulo-secao surgir">
+          <small>Por que anunciar</small>
+          <h2>Propaganda que leva o cliente até a sua porta</h2>
+          <p>Quem usa o HUBy está na rua, com o celular na mão, decidindo para onde ir.</p>
+        </div>
+        <div class="beneficios">
+          <div class="beneficio surgir">
+            <div class="icone">📱</div>
+            <h3>Vitrine dentro do app</h3>
+            <p>Seu banner aparece na área de parceiros, com a sua arte, sua oferta e seu cupom.</p>
+          </div>
+          <div class="beneficio surgir">
+            <div class="icone">💬</div>
+            <h3>Contato direto no WhatsApp</h3>
+            <p>Um toque no banner e o cliente já abre a conversa com a sua empresa. Sem intermediário.</p>
+          </div>
+          <div class="beneficio surgir">
+            <div class="icone">⚡</div>
+            <h3>No ar em minutos</h3>
+            <p>Confirmou o pagamento, o banner entra no app sozinho. Sem burocracia, sem contrato longo.</p>
+          </div>
+        </div>
       </div>
+    </section>
 
-      <div class="plano-card" data-plano="mensal_vitrine" data-valor="90.00">
-        <div class="plano-titulo">Plano Vitrine Local</div>
-        <div class="plano-preco">R$ 90,00 <small>/ 30 dias</small></div>
-        <ul class="plano-lista">
-          <li>✅ Banner fixo na Vitrine de Parceiros</li>
-          <li>✅ Botão direto para seu WhatsApp</li>
-          <li>✅ Cupom promocional opcional</li>
-          <li>⚪ Sem pop-up de entrada</li>
-        </ul>
+    <!-- PLANOS -->
+    <section class="bloco" id="planos">
+      <div class="container">
+        <div class="titulo-secao surgir">
+          <small>Planos</small>
+          <h2>Escolha como sua marca vai aparecer</h2>
+          <p>Cobrança mensal automática no cartão. Sem taxa de adesão e sem fidelidade.</p>
+        </div>
+
+        <div class="planos surgir" id="listaPlanos">
+          <button type="button" class="plano ativo" data-plano="mensal_vip" data-valor="150">
+            <span class="plano-fita">🔥 Mais escolhido</span>
+            <div class="plano-topo"><span class="plano-nome">Mensal VIP</span><span class="plano-radio"></span></div>
+            <p class="plano-desc">Máxima visibilidade: aparece logo que o passageiro abre o app.</p>
+            <div class="plano-preco"><small>R$</small><strong>150</strong><span>/mês</span></div>
+            <ul>
+              <li>Banner na vitrine de parceiros</li>
+              <li>Destaque no pop-up ao abrir o app</li>
+              <li>Prioridade na ordem de exibição</li>
+              <li>Botão direto para o seu WhatsApp</li>
+              <li>Cupom de desconto exclusivo</li>
+            </ul>
+          </button>
+
+          <button type="button" class="plano" data-plano="mensal_vitrine" data-valor="90">
+            <div class="plano-topo"><span class="plano-nome">Vitrine Local</span><span class="plano-radio"></span></div>
+            <p class="plano-desc">Presença fixa na vitrine, ideal para começar.</p>
+            <div class="plano-preco"><small>R$</small><strong>90</strong><span>/mês</span></div>
+            <ul>
+              <li>Banner fixo na vitrine de parceiros</li>
+              <li>Botão direto para o seu WhatsApp</li>
+              <li>Cupom promocional opcional</li>
+              <li class="nao">Sem pop-up de entrada</li>
+            </ul>
+          </button>
+        </div>
+        <p class="nota-planos">Valores por mês. Renovação automática, cancele quando quiser.</p>
       </div>
+    </section>
+
+    <!-- COMO FUNCIONA -->
+    <section class="bloco">
+      <div class="container">
+        <div class="titulo-secao surgir">
+          <small>Como funciona</small>
+          <h2>Do cadastro ao app em 4 passos</h2>
+        </div>
+        <div class="passos">
+          <div class="passo surgir"><h3>Escolha o plano</h3><p>VIP com pop-up ou Vitrine Local.</p></div>
+          <div class="passo surgir"><h3>Monte seu banner</h3><p>Envie a arte, a oferta e o WhatsApp. Veja a prévia na hora.</p></div>
+          <div class="passo surgir"><h3>Assine no cartão</h3><p>Pagamento seguro na página do Mercado Pago.</p></div>
+          <div class="passo surgir"><h3>Pronto, está no ar</h3><p>O banner aparece no app e renova todo mês sozinho.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FORMULÁRIO -->
+    <section class="bloco" id="anunciar">
+      <div class="container">
+        <div class="titulo-secao surgir" id="tituloAnunciar">
+          <small>Anunciar</small>
+          <h2>Monte seu banner</h2>
+          <p>Preencha ao lado e acompanhe como ele vai aparecer no app.</p>
+        </div>
+
+        <div class="anunciar-grid" id="areaFormulario">
+          <div class="painel surgir">
+            <form id="formBanner" novalidate>
+              <div class="msg-erro" id="msgErro"></div>
+
+              <div class="grupo-form">
+                <div class="grupo-titulo"><i>1</i> Arte do banner</div>
+                <label class="upload" for="inputArte">
+                  <span class="upload-icone">🖼️</span>
+                  <span>
+                    <strong id="lblArte">Escolher imagem</strong>
+                    <small>Horizontal, JPG ou PNG. Otimizamos automaticamente.</small>
+                  </span>
+                </label>
+                <input type="file" id="inputArte" accept="image/png, image/jpeg, image/webp" hidden>
+              </div>
+
+              <div class="grupo-form">
+                <div class="grupo-titulo"><i>2</i> Sua empresa e a oferta</div>
+                <div class="duas">
+                  <div class="campo">
+                    <label for="empNome">Nome da empresa</label>
+                    <input type="text" id="empNome" maxlength="100" placeholder="Ex.: Pizzaria Sabor Real" autocomplete="organization">
+                  </div>
+                  <div class="campo">
+                    <label for="empCategoria">Categoria</label>
+                    <select id="empCategoria">
+                      <option value="destaque">⭐ Destaque</option>
+                      <option value="alimentacao">🍔 Alimentação e delivery</option>
+                      <option value="moda">👗 Moda e lojas</option>
+                      <option value="saude">💊 Farmácia e saúde</option>
+                      <option value="servicos">🔧 Serviços e automotivo</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="campo">
+                  <label for="empOferta">Título da oferta</label>
+                  <input type="text" id="empOferta" maxlength="120" placeholder="Ex.: 15% OFF no combo família com o cupom!">
+                </div>
+                <div class="duas">
+                  <div class="campo">
+                    <label for="empCupom">Cupom <span>(opcional)</span></label>
+                    <input type="text" id="empCupom" maxlength="30" placeholder="Ex.: HUBY15" style="text-transform: uppercase;">
+                  </div>
+                  <div class="campo">
+                    <label for="empWhatsapp">WhatsApp da empresa</label>
+                    <input type="tel" id="empWhatsapp" inputmode="numeric" maxlength="16" placeholder="(89) 99999-9999" autocomplete="tel">
+                  </div>
+                </div>
+                <div class="campo">
+                  <label for="empDescricao">Endereço ou detalhes <span>(opcional)</span></label>
+                  <textarea id="empDescricao" maxlength="500" placeholder="Ex.: Praça Honório Santos, Centro. Aberto das 18h às 23h."></textarea>
+                </div>
+              </div>
+
+              <div class="grupo-form">
+                <div class="grupo-titulo"><i>3</i> Pagamento</div>
+                <div class="pagamentos" id="formasPagamento">
+                  <button type="button" class="pagamento ativo" data-forma="cartao">
+                    <b>💳 Cartão de crédito</b>
+                    <span>Mensal, renova sozinho</span>
+                  </button>
+                  <button type="button" class="pagamento" data-forma="pix">
+                    <b>⚡ Pix</b>
+                    <span>Paga 1 mês, sem renovar</span>
+                  </button>
+                </div>
+                <div class="campo" id="campoEmail" style="margin-top: 14px;">
+                  <label for="empEmail">E-mail da sua conta Mercado Pago</label>
+                  <input type="email" id="empEmail" maxlength="254" placeholder="voce@empresa.com" autocomplete="email">
+                  <div class="ajuda">Use o mesmo e-mail com que você vai entrar no Mercado Pago para pagar.</div>
+                </div>
+              </div>
+
+              <div class="resumo">
+                <span id="resumoPlano">Mensal VIP</span>
+                <b id="resumoValor">R$ 150,00/mês</b>
+              </div>
+
+              <button type="submit" class="btn btn-verde" id="btnEnviar" style="width:100%;">Assinar e publicar banner →</button>
+              <p class="aceite">Ao continuar, você concorda com os <a href="./termos.html" target="_blank" rel="noopener">Termos de Uso</a> da HUBy.</p>
+            </form>
+          </div>
+
+          <div class="previa-fixa">
+            <div class="previa-rotulo"><i></i> Prévia no app</div>
+            <div class="celular">
+              <div class="celular-tela">
+                <div class="app-topo"><b>HUB<em>y</em></b><span>Parceiros</span></div>
+                <div class="app-rotulo">Parceiros HUBy</div>
+                <div class="banner">
+                  <div class="banner-img" id="pvImagem">
+                    <span class="banner-tag" id="pvTag">VIP</span>
+                    <span id="pvSemImagem">Sua arte aparece aqui</span>
+                  </div>
+                  <div class="banner-corpo">
+                    <div class="banner-empresa" id="pvEmpresa">Nome da empresa</div>
+                    <div class="banner-titulo" id="pvTitulo">Título da sua oferta</div>
+                    <div class="banner-desc" id="pvDescricao" hidden></div>
+                    <div class="banner-acoes">
+                      <div class="banner-zap">💬 Chamar no WhatsApp</div>
+                      <div class="banner-cupom" id="pvCupom" hidden></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="app-fantasma"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TELA: ASSINATURA (cartão) -->
+        <div class="tela-status" id="telaAssinatura">
+          <div class="painel">
+            <div class="status-icone" id="assIcone">⏳</div>
+            <h2 id="assTitulo">Confirmando sua assinatura</h2>
+            <p id="assTexto">Estamos conferindo o pagamento com o Mercado Pago. Isso leva poucos segundos.</p>
+            <div class="pilula" id="assPilula"><span class="girando"></span> Aguardando confirmação</div>
+          </div>
+        </div>
+
+        <!-- TELA: PIX -->
+        <div class="tela-status" id="telaPix">
+          <div class="painel">
+            <h2>Pague com Pix</h2>
+            <p>Assim que o pagamento cair, seu banner entra no app sozinho por 30 dias.</p>
+            <div class="qr"><img id="pixQr" alt="QR Code Pix"></div>
+            <div style="font-size: 26px; font-weight: 800; color: var(--verde-claro);" id="pixValor">R$ 150,00</div>
+            <div class="copia">
+              <input type="text" id="pixCopiaCola" readonly aria-label="Código Pix copia e cola">
+              <button type="button" id="btnCopiarPix">Copiar</button>
+            </div>
+            <div class="pilula" id="pixPilula"><span class="girando"></span> Aguardando o Pix</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="bloco">
+      <div class="container">
+        <div class="titulo-secao surgir">
+          <small>Dúvidas</small>
+          <h2>Perguntas frequentes</h2>
+        </div>
+        <div class="faq surgir">
+          <details>
+            <summary>Como funciona a cobrança no cartão?</summary>
+            <p>É uma assinatura mensal feita pelo Mercado Pago. Você cadastra o cartão uma vez e a cobrança acontece automaticamente a cada mês. A HUBy não vê nem guarda os dados do seu cartão.</p>
+          </details>
+          <details>
+            <summary>Posso cancelar quando quiser?</summary>
+            <p>Sim. Não tem fidelidade. Ao cancelar, o banner continua no ar até o fim do mês que você já pagou e depois sai sozinho.</p>
+          </details>
+          <details>
+            <summary>Quanto tempo leva para o banner aparecer?</summary>
+            <p>Normalmente poucos minutos depois que o Mercado Pago confirma o pagamento.</p>
+          </details>
+          <details>
+            <summary>Posso trocar a arte ou a oferta depois?</summary>
+            <p>Pode. Fale com a gente pelo e-mail abaixo informando o nome da empresa, e atualizamos o banner para você.</p>
+          </details>
+          <details>
+            <summary>Qual o tamanho ideal da imagem?</summary>
+            <p>Uma imagem horizontal, de preferência no formato 2:1 (por exemplo 1200 × 600). Evite textos muito pequenos: o banner é visto na tela do celular.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="bloco">
+      <div class="container">
+        <div class="cta-final surgir">
+          <h2>Pronto para aparecer no HUBy?</h2>
+          <p>Monte seu banner em 2 minutos e comece a receber clientes pelo WhatsApp.</p>
+          <a class="btn btn-verde" href="#anunciar">Montar meu banner →</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <span>© <span id="anoAtual"></span> HUBy • São João do Piauí / PI</span>
+      <span><a href="./termos.html">Termos de Uso</a> &nbsp;•&nbsp; <a href="mailto:hubymovi@gmail.com">hubymovi@gmail.com</a></span>
     </div>
-
-    <!-- FORMULÁRIO DO ANUNCIANTE -->
-    <div class="card-form" id="cardFormularioAnuncio">
-      <h2>📢 Dados da Campanha & Arte do Banner</h2>
-      <form id="formSolicitarBanner">
-        <div class="form-group">
-          <label>Imagem do Banner (Formato horizontal recomendado)</label>
-          <label for="inputArteBanner" class="upload-box">
-            <span style="font-size: 28px;">🖼️</span>
-            <strong id="lblStatusArte" style="color: var(--emerald); font-size: 13px;">Toque para selecionar a arte da galeria</strong>
-            <small style="color: var(--text-sec); font-size: 11px;">JPG ou PNG • Otimização automática</small>
-            <img id="previewArteBanner" src="" alt="Prévia" style="display:none; width:100%; max-height:200px; object-fit:cover; border-radius:10px; margin-top:8px;">
-          </label>
-          <input type="file" id="inputArteBanner" accept="image/*" style="display:none;">
-        </div>
-
-        <div class="row-2">
-          <div class="form-group">
-            <label>Nome da Empresa / Loja</label>
-            <input type="text" id="empNome" placeholder="Ex: Pizzaria Sabor Real" required>
-          </div>
-          <div class="form-group">
-            <label>Categoria</label>
-            <select id="empCategoria">
-              <option value="destaque">⭐ Destaque VIP</option>
-              <option value="alimentacao">🍔 Alimentação & Delivery</option>
-              <option value="moda">👗 Moda & Lojas</option>
-              <option value="saude">💊 Farmácia & Saúde</option>
-              <option value="servicos">🔧 Serviços & Automotivo</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>Título da Oferta ou Chamada</label>
-          <input type="text" id="empOferta" placeholder="Ex: 15% OFF no combo família usando o cupom!" required>
-        </div>
-
-        <div class="row-2">
-          <div class="form-group">
-            <label>WhatsApp Comercial (com DDD)</label>
-            <input type="tel" id="empWhatsapp" placeholder="Ex: 89999999999" required>
-          </div>
-          <div class="form-group">
-            <label>Cupom Promocional (Opcional)</label>
-            <input type="text" id="empCupom" placeholder="Ex: HUBY15" style="text-transform: uppercase;">
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>Endereço ou Detalhes da Promoção</label>
-          <textarea id="empDescricao" rows="2" placeholder="Ex: Praça Honório Santos, Centro. Aberto de 18h às 23h."></textarea>
-        </div>
-
-        <button type="submit" id="btnGerarPixAnuncio" class="btn-primary">
-          ⚡ Gerar PIX de R$ 150,00 e Publicar Banner
-        </button>
-      </form>
-    </div>
-
-    <!-- ÁREA DO QR CODE PIX -->
-    <div class="pix-box" id="boxPagamentoPix">
-      <h3 style="font-size: 18px; font-weight: 900; color: #FFF;">📲 Pague com PIX para Ativar Imediatamente</h3>
-      <p style="font-size: 12px; color: var(--text-sec); margin-top: 4px;">
-        Assim que o pagamento for confirmado, seu banner entra no ar automaticamente no aplicativo HUBy.
-      </p>
-
-      <div class="qr-wrapper">
-        <img id="imgQrCodeAnuncio" src="" alt="QR Code PIX">
-      </div>
-
-      <div style="font-size: 22px; font-weight: 900; color: var(--emerald);" id="lblValorPixAnuncio">R$ 150,00</div>
-
-      <div class="copia-cola-box">
-        <input type="text" id="inputPixCopiaColaAnuncio" readonly>
-        <button type="button" id="btnCopiarPixAnuncio" class="btn-copy">Copiar Código</button>
-      </div>
-
-      <div class="status-pill" id="statusPagamentoAnuncio">
-        ⏳ Aguardando confirmação automática do PIX...
-      </div>
-    </div>
-  </div>
+  </footer>
 
   <script type="module">
     import { API_URL } from './js/config.js';
 
-    let planoSelecionado = 'mensal_vip';
-    let valorSelecionado = 150.00;
-    let imagemBase64 = null;
-    let intervaloChecagem = null;
+    const $ = (id) => document.getElementById(id);
+    const reais = (v) => `R$ ${Number(v).toFixed(2).replace('.', ',')}`;
 
-    // Seleção de plano
-    document.querySelectorAll('.plano-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        document.querySelectorAll('.plano-card').forEach((c) => c.classList.remove('ativo'));
-        card.classList.add('ativo');
-        planoSelecionado = card.getAttribute('data-plano');
-        valorSelecionado = parseFloat(card.getAttribute('data-valor')) || 150.00;
-        const btn = document.getElementById('btnGerarPixAnuncio');
-        if (btn) {
-          btn.textContent = `⚡ Gerar PIX de R$ ${valorSelecionado.toFixed(2).replace('.', ',')} e Publicar Banner`;
+    const estado = {
+      plano: 'mensal_vip',
+      nomePlano: 'Mensal VIP',
+      valor: 150,
+      forma: 'cartao',
+      imagem: null,
+      checagem: null
+    };
+
+    // ---------------- Entrada animada ----------------
+    function tirarIntro() {
+      const intro = $('intro');
+      if (!intro) return;
+      intro.classList.add('saindo');
+      document.body.classList.remove('travado');
+      setTimeout(() => intro.remove(), 700);
+    }
+
+    let jaViuIntro = false;
+    try { jaViuIntro = sessionStorage.getItem('huby_parceiro_intro') === '1'; } catch (e) {}
+    const semAnimacao = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (jaViuIntro || semAnimacao) {
+      tirarIntro();
+    } else {
+      try { sessionStorage.setItem('huby_parceiro_intro', '1'); } catch (e) {}
+      setTimeout(tirarIntro, 2100);
+      $('intro').addEventListener('click', tirarIntro, { once: true });
+    }
+
+    // ---------------- Aparecer ao rolar ----------------
+    const observador = new IntersectionObserver((entradas) => {
+      entradas.forEach((ent) => {
+        if (ent.isIntersecting) {
+          ent.target.classList.add('visivel');
+          observador.unobserve(ent.target);
         }
+      });
+    }, { threshold: 0.12 });
+    document.querySelectorAll('.surgir').forEach((el) => observador.observe(el));
+
+    $('anoAtual').textContent = new Date().getFullYear();
+
+    // ---------------- Planos e forma de pagamento ----------------
+    function atualizarResumo() {
+      $('resumoPlano').textContent = estado.nomePlano;
+      if (estado.forma === 'cartao') {
+        $('resumoValor').textContent = `${reais(estado.valor)}/mês`;
+        $('btnEnviar').textContent = 'Assinar e publicar banner →';
+      } else {
+        $('resumoValor').textContent = `${reais(estado.valor)} (30 dias)`;
+        $('btnEnviar').textContent = `Gerar Pix de ${reais(estado.valor)} →`;
+      }
+      $('pvTag').textContent = estado.plano === 'mensal_vip' ? 'VIP' : 'PARCEIRO';
+    }
+
+    document.querySelectorAll('.plano').forEach((card) => {
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.plano').forEach((c) => c.classList.remove('ativo'));
+        card.classList.add('ativo');
+        estado.plano = card.dataset.plano;
+        estado.valor = Number(card.dataset.valor) || 150;
+        estado.nomePlano = card.querySelector('.plano-nome').textContent;
+        atualizarResumo();
       });
     });
 
-    // Compressão de imagem da galeria
+    document.querySelectorAll('.pagamento').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.pagamento').forEach((b) => b.classList.remove('ativo'));
+        btn.classList.add('ativo');
+        estado.forma = btn.dataset.forma;
+        $('campoEmail').style.display = estado.forma === 'cartao' ? 'block' : 'none';
+        atualizarResumo();
+      });
+    });
+
+    // ---------------- Prévia ao vivo ----------------
+    function ligarPrevia(idCampo, idPrevia, padrao, transformar = (v) => v) {
+      const atualizar = () => {
+        const valor = transformar($(idCampo).value.trim());
+        const alvo = $(idPrevia);
+        if (padrao === null) {
+          alvo.hidden = !valor;
+          alvo.textContent = valor;
+        } else {
+          alvo.textContent = valor || padrao;
+        }
+      };
+      $(idCampo).addEventListener('input', atualizar);
+      atualizar();
+    }
+
+    ligarPrevia('empNome', 'pvEmpresa', 'Nome da empresa');
+    ligarPrevia('empOferta', 'pvTitulo', 'Título da sua oferta');
+    ligarPrevia('empDescricao', 'pvDescricao', null);
+    ligarPrevia('empCupom', 'pvCupom', null, (v) => v.toUpperCase());
+
+    // Máscara do WhatsApp: (89) 99999-9999
+    $('empWhatsapp').addEventListener('input', (e) => {
+      const d = e.target.value.replace(/\D/g, '').slice(0, 11);
+      let f = d;
+      if (d.length > 2) f = `(${d.slice(0, 2)}) ${d.slice(2)}`;
+      if (d.length > 7) f = `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}`;
+      e.target.value = f;
+    });
+
+    // ---------------- Imagem ----------------
     function comprimirImagem(file, maxWidth = 860, quality = 0.82) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -483,92 +1285,234 @@
       });
     }
 
-    document.getElementById('inputArteBanner')?.addEventListener('change', async (e) => {
+    $('inputArte').addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      document.getElementById('lblStatusArte').textContent = '⏳ Otimizando imagem...';
+      if (!file.type.startsWith('image/')) {
+        mostrarErro('Escolha um arquivo de imagem (JPG, PNG ou WEBP).');
+        return;
+      }
+      $('lblArte').textContent = 'Otimizando imagem...';
       try {
-        imagemBase64 = await comprimirImagem(file);
-        const prev = document.getElementById('previewArteBanner');
-        prev.src = imagemBase64;
-        prev.style.display = 'block';
-        document.getElementById('lblStatusArte').textContent = '✅ Arte carregada! (Toque para trocar)';
+        estado.imagem = await comprimirImagem(file);
+        if (estado.imagem.length > 1_500_000) {
+          estado.imagem = await comprimirImagem(file, 720, 0.7);
+        }
+        const area = $('pvImagem');
+        area.querySelector('img')?.remove();
+        $('pvSemImagem').hidden = true;
+        const img = document.createElement('img');
+        img.src = estado.imagem;
+        img.alt = 'Prévia do banner';
+        area.prepend(img);
+        $('lblArte').textContent = '✅ Imagem pronta (toque para trocar)';
+        esconderErro();
       } catch (err) {
-        alert('Erro ao ler a imagem selecionada.');
+        estado.imagem = null;
+        $('lblArte').textContent = 'Escolher imagem';
+        mostrarErro('Não conseguimos ler essa imagem. Tente outra.');
       }
     });
 
-    document.getElementById('formSolicitarBanner')?.addEventListener('submit', async (e) => {
+    // ---------------- Validação ----------------
+    function mostrarErro(texto) {
+      const box = $('msgErro');
+      box.textContent = texto;
+      box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function esconderErro() {
+      $('msgErro').style.display = 'none';
+    }
+
+    function marcar(idCampo, invalido) {
+      $(idCampo).closest('.campo')?.classList.toggle('invalido', invalido);
+    }
+
+    function validar() {
+      const nome = $('empNome').value.trim();
+      const oferta = $('empOferta').value.trim();
+      const zap = $('empWhatsapp').value.replace(/\D/g, '');
+      const email = $('empEmail').value.trim();
+
+      marcar('empNome', !nome);
+      marcar('empOferta', !oferta);
+      marcar('empWhatsapp', zap.length < 10 || zap.length > 11);
+      const emailRuim = estado.forma === 'cartao' && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email);
+      marcar('empEmail', emailRuim);
+
+      if (!estado.imagem) return 'Escolha a imagem do seu banner.';
+      if (!nome) return 'Informe o nome da empresa.';
+      if (!oferta) return 'Escreva o título da oferta.';
+      if (zap.length < 10 || zap.length > 11) return 'Informe o WhatsApp com DDD. Ex.: (89) 99999-9999.';
+      if (emailRuim) return 'Informe um e-mail válido para a assinatura.';
+      return '';
+    }
+
+    function montarDados() {
+      return {
+        plano: estado.plano,
+        nome_empresa: $('empNome').value.trim(),
+        categoria: $('empCategoria').value,
+        titulo_oferta: $('empOferta').value.trim(),
+        whatsapp_link: $('empWhatsapp').value.replace(/\D/g, ''),
+        cupom_codigo: $('empCupom').value.trim().toUpperCase(),
+        descricao: $('empDescricao').value.trim(),
+        email: $('empEmail').value.trim().toLowerCase(),
+        imagem_base64: estado.imagem
+      };
+    }
+
+    // ---------------- Envio ----------------
+    $('formBanner').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!imagemBase64) {
-        alert('Por favor, selecione a imagem do banner da sua galeria.');
+      esconderErro();
+      const problema = validar();
+      if (problema) {
+        mostrarErro(problema);
         return;
       }
 
-      const btn = document.getElementById('btnGerarPixAnuncio');
+      const btn = $('btnEnviar');
       btn.disabled = true;
-      btn.textContent = '⏳ Gerando cobrança PIX...';
+      btn.innerHTML = '<span class="girando"></span>&nbsp; Preparando...';
 
       try {
-        const payload = {
-          plano: planoSelecionado,
-          nome_empresa: document.getElementById('empNome').value.trim(),
-          categoria: document.getElementById('empCategoria').value,
-          titulo_oferta: document.getElementById('empOferta').value.trim(),
-          whatsapp_link: document.getElementById('empWhatsapp').value.trim(),
-          cupom_codigo: document.getElementById('empCupom').value.trim().toUpperCase(),
-          descricao: document.getElementById('empDescricao').value.trim(),
-          imagem_base64: imagemBase64
-        };
-
-        const res = await fetch(`${API_URL}/api/patrocinadores/checkout-pix`, {
+        const rota = estado.forma === 'cartao' ? 'checkout-assinatura' : 'checkout-pix';
+        const resp = await fetch(`${API_URL}/api/patrocinadores/${rota}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(montarDados())
         });
+        const dados = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(dados.erro || 'Não foi possível continuar agora. Tente de novo.');
 
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.erro || 'Não foi possível gerar o PIX agora.');
+        if (estado.forma === 'cartao') {
+          if (!dados.link_pagamento) throw new Error('Não recebemos o link de pagamento. Tente de novo.');
+          btn.innerHTML = '<span class="girando"></span>&nbsp; Abrindo o Mercado Pago...';
+          window.location.href = dados.link_pagamento;
+          return;
+        }
 
-        document.getElementById('cardFormularioAnuncio').style.display = 'none';
-        document.getElementById('boxPagamentoPix').style.display = 'block';
-        document.getElementById('lblValorPixAnuncio').textContent = `R$ ${Number(data.valor).toFixed(2).replace('.', ',')}`;
-        document.getElementById('inputPixCopiaColaAnuncio').value = data.qr_code;
-        document.getElementById('imgQrCodeAnuncio').src = `data:image/png;base64,${data.qr_code_base64}`;
-
-        iniciarMonitoramentoStatus(data.banner_id);
+        mostrarTelaPix(dados);
       } catch (err) {
-        alert(err.message);
+        mostrarErro(err.message);
         btn.disabled = false;
-        btn.textContent = `⚡ Gerar PIX de R$ ${valorSelecionado.toFixed(2).replace('.', ',')} e Publicar Banner`;
+        atualizarResumo();
       }
     });
 
-    document.getElementById('btnCopiarPixAnuncio')?.addEventListener('click', () => {
-      const inp = document.getElementById('inputPixCopiaColaAnuncio');
-      navigator.clipboard.writeText(inp.value);
-      const btn = document.getElementById('btnCopiarPixAnuncio');
-      btn.textContent = '✅ Copiado!';
-      setTimeout(() => { btn.textContent = 'Copiar Código'; }, 2500);
+    // ---------------- Telas de status ----------------
+    function irParaStatus(idTela) {
+      $('areaFormulario').style.display = 'none';
+      $('tituloAnunciar').style.display = 'none';
+      $(idTela).style.display = 'block';
+      document.querySelectorAll('.surgir').forEach((el) => el.classList.add('visivel'));
+      setTimeout(() => $('anunciar').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    }
+
+    function mostrarTelaPix(dados) {
+      irParaStatus('telaPix');
+      $('pixValor').textContent = reais(dados.valor);
+      $('pixCopiaCola').value = dados.qr_code || '';
+      $('pixQr').src = `data:image/png;base64,${dados.qr_code_base64}`;
+      acompanharStatus(dados.banner_id, 'pix');
+    }
+
+    $('btnCopiarPix').addEventListener('click', async () => {
+      const btn = $('btnCopiarPix');
+      try {
+        await navigator.clipboard.writeText($('pixCopiaCola').value);
+      } catch (e) {
+        $('pixCopiaCola').select();
+        document.execCommand('copy');
+      }
+      btn.textContent = '✅ Copiado';
+      setTimeout(() => { btn.textContent = 'Copiar'; }, 2500);
     });
 
-    function iniciarMonitoramentoStatus(bannerId) {
-      if (intervaloChecagem) clearInterval(intervaloChecagem);
-      intervaloChecagem = setInterval(async () => {
+    function marcarAtivo(modo) {
+      if (modo === 'pix') {
+        const p = $('pixPilula');
+        p.classList.add('ok');
+        p.textContent = '🎉 Pago! Seu banner já está no app HUBy.';
+        return;
+      }
+      $('assIcone').textContent = '🎉';
+      $('assIcone').classList.add('ok');
+      $('assTitulo').textContent = 'Assinatura confirmada!';
+      $('assTexto').textContent = 'Seu banner já está no ar no app HUBy. A renovação acontece sozinha todo mês.';
+      const p = $('assPilula');
+      p.classList.add('ok');
+      p.textContent = '✅ Banner ativo';
+    }
+
+    function mostrarProblema(titulo, texto) {
+      $('assIcone').textContent = '⚠️';
+      $('assTitulo').textContent = titulo;
+      $('assTexto').textContent = texto;
+      $('assPilula').style.display = 'none';
+    }
+
+    function acompanharStatus(bannerId, modo) {
+      if (estado.checagem) clearInterval(estado.checagem);
+      let tentativas = 0;
+      const limite = modo === 'pix' ? 450 : 60; // Pix: ~30 min | Cartão: ~5 min
+
+      const checar = async () => {
+        tentativas += 1;
         try {
-          const res = await fetch(`${API_URL}/api/patrocinadores/status/${bannerId}?t=${Date.now()}`);
-          if (!res.ok) return;
-          const st = await res.json();
-          if (st.ativo) {
-            clearInterval(intervaloChecagem);
-            const pill = document.getElementById('statusPagamentoAnuncio');
-            pill.style.background = 'rgba(16, 185, 129, 0.2)';
-            pill.style.color = '#10B981';
-            pill.innerHTML = '🎉 Pagamento confirmado! Seu banner já está ATIVO no app HUBy!';
+          const resp = await fetch(`${API_URL}/api/patrocinadores/status/${encodeURIComponent(bannerId)}?t=${Date.now()}`);
+          if (resp.status === 404 && modo === 'cartao') {
+            clearInterval(estado.checagem);
+            mostrarProblema('Pedido não encontrado', 'Esse pedido expirou. Monte o banner de novo para assinar.');
+            return;
+          }
+          if (resp.ok) {
+            const st = await resp.json();
+            if (st.ativo) {
+              clearInterval(estado.checagem);
+              marcarAtivo(modo);
+              return;
+            }
+            if (modo === 'cartao' && st.assinatura_status === 'cancelled') {
+              clearInterval(estado.checagem);
+              mostrarProblema('Assinatura não concluída', 'O pagamento foi cancelado no Mercado Pago. Você pode montar o banner e tentar de novo.');
+              return;
+            }
           }
         } catch (e) {}
-      }, 4000);
+
+        if (tentativas >= limite) {
+          clearInterval(estado.checagem);
+          if (modo === 'cartao') {
+            $('assTitulo').textContent = 'Pagamento em processamento';
+            $('assTexto').textContent = 'O Mercado Pago ainda está confirmando. Pode fechar esta página: seu banner entra no ar sozinho assim que a cobrança for aprovada.';
+            $('assPilula').textContent = '🕐 Processando';
+          } else {
+            $('pixPilula').textContent = '🕐 Ainda não recebemos o Pix. Se já pagou, ele entra no ar sozinho.';
+          }
+        }
+      };
+
+      checar();
+      estado.checagem = setInterval(checar, modo === 'pix' ? 4000 : 5000);
     }
+
+    // ---------------- Volta do Mercado Pago ----------------
+    (function verificarRetorno() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('retorno') !== 'assinatura') return;
+      const bannerId = params.get('banner');
+      if (!/^\d{1,12}$/.test(String(bannerId || ''))) return;
+
+      history.replaceState(null, '', window.location.pathname);
+      irParaStatus('telaAssinatura');
+      acompanharStatus(bannerId, 'cartao');
+    })();
+
+    atualizarResumo();
   </script>
 </body>
 

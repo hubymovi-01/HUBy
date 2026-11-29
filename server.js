@@ -741,11 +741,15 @@ function imagemBannerValida(valor) {
     && valor.length <= MAX_IMAGEM_BANNER;
 }
 
-function linkWhatsappValido(valor) {
+// Aceita o número (89999999999) ou o link (https://wa.me/...). Vazio = sem WhatsApp. null = inválido.
+function normalizarWhatsappBanner(valor) {
   const v = String(valor || '').trim();
-  return !v || /^https:\/\/(wa\.me|api\.whatsapp\.com)\/[^\s"'<>]{1,300}$/i.test(v);
+  if (!v) return '';
+  if (/^https:\/\/(wa\.me|api\.whatsapp\.com)\/[^\s"'<>]{1,300}$/i.test(v)) return v;
+  const digitos = v.replace(/\D/g, '');
+  if (digitos.length < 10 || digitos.length > 13) return null;
+  return `https://wa.me/${digitos.startsWith('55') ? digitos : `55${digitos}`}`;
 }
-
 const textoBanner = (valor, max) => String(valor ?? '').replace(/[<>]/g, '').trim().slice(0, max);
 
 // Banners criados pelo portal e NUNCA pagos são apagados depois de 24h (não enchem o banco)
@@ -783,10 +787,10 @@ app.post('/api/patrocinadores/checkout-pix', limitarCheckoutBanner, async (req, 
     if (!imagemBannerValida(imagem_base64)) {
       return res.status(400).json({ erro: 'A arte precisa ser uma imagem (JPG, PNG ou WEBP) de até 1 MB.' });
     }
-    if (!linkWhatsappValido(whatsapp_link)) {
-      return res.status(400).json({ erro: 'O link do WhatsApp precisa começar com https://wa.me/' });
+       const whatsappFinal = normalizarWhatsappBanner(whatsapp_link);
+    if (whatsappFinal === null) {
+      return res.status(400).json({ erro: 'WhatsApp inválido. Use DDD + número (ex.: 89999999999).' });
     }
-
     const ehVip = String(plano).toLowerCase() === 'mensal_vip';
     const valorPlano = ehVip ? 150.00 : 90.00;
     const exibirPopup = ehVip;
@@ -803,7 +807,7 @@ app.post('/api/patrocinadores/checkout-pix', limitarCheckoutBanner, async (req, 
         ${textoBanner(categoria, 40) || 'destaque'},
         ${textoBanner(descricao, 500)},
         ${textoBanner(cupom_codigo, 30).toUpperCase()},
-        ${String(whatsapp_link || '').trim()},
+        ${whatsappFinal},
         ${imagem_base64},
         ${exibirPopup},
         ${prioridade},
@@ -870,19 +874,258 @@ app.post('/api/patrocinadores/checkout-pix', limitarCheckoutBanner, async (req, 
     return res.status(500).json({ erro: 'Falha ao gerar PIX para o anúncio.' });
   }
 });
+// ============================================================================
+// ASSINATURA MENSAL NO CARTÃO (Mercado Pago Assinaturas)
+// A empresa preenche o portal, é levada para a página segura do Mercado Pago,
+// cadastra o cartão e o Mercado Pago cobra sozinho todo mês.
+// O banner fica no ar até a próxima cobrança (+3 dias de tolerância) e é
+// renovado automaticamente a cada pagamento. Se a assinatura for cancelada,
+// o banner sai do ar quando acabar o período já pago.
+// ============================================================================
+const PLANOS_BANNER = {
+  mensal_vip: { nome: 'Plano Mensal VIP', valor: 150.00, popup: true, prioridade: 10 },
+  mensal_vitrine: { nome: 'Plano Vitrine Local', valor: 90.00, popup: false, prioridade: 5 }
+};
+const URL_PORTAL_PARCEIROS = process.env.URL_PORTAL_PARCEIROS || 'https://hubymovi-01.github.io/HUBy/anuncie.html';
+const DIAS_TOLERANCIA_ASSINATURA = 3;
+
+async function garantirColunasAssinaturaBanner() {
+  try {
+    await sql`ALTER TABLE patrocinadores_banners ADD COLUMN IF NOT EXISTS assinatura_id TEXT;`;
+    await sql`ALTER TABLE patrocinadores_banners ADD COLUMN IF NOT EXISTS assinatura_status TEXT;`;
+    await sql`ALTER TABLE patrocinadores_banners ADD COLUMN IF NOT EXISTS email_contato TEXT;`;
+  } catch (e) {
+    console.warn('Aviso ao preparar colunas de assinatura de banner:', e.message);
+  }
+}
+garantirColunasAssinaturaBanner();
+
+async function chamarApiMercadoPago(caminho, { method = 'GET', corpo = null } = {}) {
+  const accessToken = await obterTokenMercadoPagoBackend();
+  if (!accessToken) return { ok: false, status: 0, dados: { message: 'Gateway não configurado.' } };
+
+  const controle = new AbortController();
+  const timer = setTimeout(() => controle.abort(), 12000);
+  try {
+    const resp = await fetch(`https://api.mercadopago.com${caminho}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: corpo ? JSON.stringify(corpo) : undefined,
+      signal: controle.signal
+    });
+    const dados = await resp.json().catch(() => ({}));
+    return { ok: resp.ok, status: resp.status, dados };
+  } catch (err) {
+    return { ok: false, status: 0, dados: { message: err.message } };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Confere no Mercado Pago como está a assinatura e atualiza o banner
+async function sincronizarAssinaturaBanner(banner) {
+  if (!banner?.assinatura_id) return banner;
+
+  const { ok, dados } = await chamarApiMercadoPago(`/preapproval/${encodeURIComponent(banner.assinatura_id)}`);
+  if (!ok) return banner;
+
+  const status = String(dados.status || '').toLowerCase(); // pending | authorized | paused | cancelled
+  const proximaCobranca = dados.next_payment_date ? new Date(dados.next_payment_date) : null;
+  const vigenteAte = proximaCobranca && !Number.isNaN(proximaCobranca.getTime())
+    ? new Date(proximaCobranca.getTime() + DIAS_TOLERANCIA_ASSINATURA * 24 * 60 * 60 * 1000)
+    : new Date(Date.now() + (30 + DIAS_TOLERANCIA_ASSINATURA) * 24 * 60 * 60 * 1000);
+
+  let atualizado;
+  if (status === 'authorized') {
+    [atualizado] = await sql`
+      UPDATE patrocinadores_banners
+      SET ativo = TRUE,
+          assinatura_status = 'authorized',
+          expira_em = GREATEST(COALESCE(expira_em, CURRENT_TIMESTAMP), ${vigenteAte})
+      WHERE id = ${banner.id}
+      RETURNING id, ativo, assinatura_status, expira_em, valor_pago;
+    `;
+    if (!banner.ativo) io.emit('patrocinadores_atualizados', { bannerId: banner.id, ativo: true });
+  } else {
+    // pending, paused ou cancelled: o banner continua só até o fim do período já pago (expira_em)
+    [atualizado] = await sql`
+      UPDATE patrocinadores_banners
+      SET assinatura_status = ${status || 'desconhecido'}
+      WHERE id = ${banner.id}
+      RETURNING id, ativo, assinatura_status, expira_em, valor_pago;
+    `;
+  }
+  return atualizado || banner;
+}
+
+// Portal externo (anuncie.html): cria o banner e a assinatura mensal no cartão
+app.post('/api/patrocinadores/checkout-assinatura', limitarCheckoutBanner, async (req, res) => {
+  let bannerId = null;
+  try {
+    const b = req.body || {};
+    const plano = PLANOS_BANNER[String(b.plano || '')] ? String(b.plano) : 'mensal_vip';
+    const cfg = PLANOS_BANNER[plano];
+
+    const nomeEmpresa = textoBanner(b.nome_empresa, 100);
+    const tituloOferta = textoBanner(b.titulo_oferta, 120);
+    const email = String(b.email || '').trim().toLowerCase().slice(0, 254);
+    const whatsapp = normalizarWhatsappBanner(b.whatsapp_link);
+
+    if (!nomeEmpresa || !tituloOferta || !b.imagem_base64) {
+      return res.status(400).json({ erro: 'Preencha o nome da empresa, o título da oferta e a arte do banner.' });
+    }
+    if (!imagemBannerValida(b.imagem_base64)) {
+      return res.status(400).json({ erro: 'A arte precisa ser uma imagem (JPG, PNG ou WEBP) de até 1 MB.' });
+    }
+    if (whatsapp === null) {
+      return res.status(400).json({ erro: 'WhatsApp inválido. Use DDD + número (ex.: 89999999999).' });
+    }
+    if (!/^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,}$/i.test(email)) {
+      return res.status(400).json({ erro: 'Informe um e-mail válido (o mesmo da sua conta Mercado Pago).' });
+    }
+
+    const [criado] = await sql`
+      INSERT INTO patrocinadores_banners (
+        nome_empresa, titulo_oferta, categoria, descricao, cupom_codigo,
+        whatsapp_link, imagem_base64, exibir_popup, prioridade, ativo,
+        plano, valor_pago, email_contato, assinatura_status
+      ) VALUES (
+        ${nomeEmpresa},
+        ${tituloOferta},
+        ${textoBanner(b.categoria, 40) || 'destaque'},
+        ${textoBanner(b.descricao, 500)},
+        ${textoBanner(b.cupom_codigo, 30).toUpperCase()},
+        ${whatsapp},
+        ${b.imagem_base64},
+        ${cfg.popup},
+        ${cfg.prioridade},
+        FALSE,
+        ${plano},
+        ${cfg.valor},
+        ${email},
+        'pending'
+      )
+      RETURNING id;
+    `;
+    bannerId = criado.id;
+
+    const assinatura = await chamarApiMercadoPago('/preapproval', {
+      method: 'POST',
+      corpo: {
+        reason: `HUBy Parceiros • ${cfg.nome}`,
+        external_reference: `banner_${bannerId}`,
+        payer_email: email,
+        auto_recurring: {
+          frequency: 1,
+          frequency_type: 'months',
+          transaction_amount: cfg.valor,
+          currency_id: 'BRL'
+        },
+        back_url: `${URL_PORTAL_PARCEIROS}?retorno=assinatura&banner=${bannerId}`,
+        status: 'pending'
+      }
+    });
+
+    if (!assinatura.ok || !assinatura.dados?.init_point || !assinatura.dados?.id) {
+      console.warn('[assinatura] Mercado Pago recusou a criação:', assinatura.status, JSON.stringify(assinatura.dados).slice(0, 300));
+      await sql`DELETE FROM patrocinadores_banners WHERE id = ${bannerId};`;
+      return res.status(502).json({ erro: 'Não foi possível iniciar a assinatura agora. Confira o e-mail e tente novamente.' });
+    }
+
+    await sql`
+      UPDATE patrocinadores_banners
+      SET assinatura_id = ${String(assinatura.dados.id)}
+      WHERE id = ${bannerId};
+    `;
+
+    return res.json({
+      sucesso: true,
+      banner_id: bannerId,
+      valor: cfg.valor,
+      link_pagamento: assinatura.dados.init_point
+    });
+  } catch (err) {
+    console.error('Erro em POST /api/patrocinadores/checkout-assinatura:', err);
+    if (bannerId) {
+      try { await sql`DELETE FROM patrocinadores_banners WHERE id = ${bannerId} AND assinatura_id IS NULL;`; } catch (e) {}
+    }
+    return res.status(500).json({ erro: 'Falha ao iniciar a assinatura.' });
+  }
+});
+
+// Aviso automático do Mercado Pago (configure no painel MP: Webhooks → "Planos e assinaturas")
+// O servidor sempre confere direto no Mercado Pago, então um aviso falso não ativa nada.
+app.post('/api/patrocinadores/webhook-assinatura', async (req, res) => {
+  try {
+    const tipo = String(req.body?.type || req.query?.type || req.query?.topic || '');
+    const idRecebido = String(req.body?.data?.id || req.query['data.id'] || req.query?.id || '').trim();
+    if (!idRecebido || !/^[A-Za-z0-9_-]{4,80}$/.test(idRecebido)) return res.status(200).send('OK');
+
+    let assinaturaId = idRecebido;
+    if (tipo.includes('authorized_payment')) {
+      const pg = await chamarApiMercadoPago(`/authorized_payments/${encodeURIComponent(idRecebido)}`);
+      assinaturaId = String(pg.dados?.preapproval_id || '');
+    }
+    if (!assinaturaId) return res.status(200).send('OK');
+
+    const [banner] = await sql`
+      SELECT id, ativo, assinatura_id, assinatura_status, expira_em, valor_pago
+      FROM patrocinadores_banners
+      WHERE assinatura_id = ${assinaturaId}
+      LIMIT 1;
+    `;
+    if (banner) await sincronizarAssinaturaBanner(banner);
+    return res.status(200).send('OK');
+  } catch (err) {
+    console.warn('[assinatura] Erro no aviso do Mercado Pago:', err.message);
+    return res.status(200).send('OK');
+  }
+});
+
+// Rotina: renova os banners de assinatura perto do vencimento e apaga pedidos nunca pagos
+async function rotinaAssinaturasBanners() {
+  try {
+    const perto = await sql`
+      SELECT id, ativo, assinatura_id, assinatura_status, expira_em, valor_pago
+      FROM patrocinadores_banners
+      WHERE assinatura_id IS NOT NULL
+        AND assinatura_status IN ('authorized', 'paused')
+        AND (expira_em IS NULL OR expira_em < NOW() + INTERVAL '2 days')
+      LIMIT 50;
+    `;
+    for (const banner of perto) {
+      await sincronizarAssinaturaBanner(banner);
+    }
+
+    await sql`
+      DELETE FROM patrocinadores_banners
+      WHERE assinatura_id IS NOT NULL
+        AND ativo = FALSE
+        AND expira_em IS NULL
+        AND COALESCE(assinatura_status, 'pending') = 'pending'
+        AND criado_em < NOW() - INTERVAL '48 hours';
+    `;
+  } catch (e) {
+    console.warn('[assinatura] Falha na rotina de renovação:', e.message);
+  }
+}
+setTimeout(rotinaAssinaturasBanners, 3 * 60 * 1000).unref();
+setInterval(rotinaAssinaturasBanners, 6 * 60 * 60 * 1000).unref();
 
 // Consulta de status do banner no portal anuncie.html
-app.post('/api/patrocinadores/:id/interacao', limitarInteracaoBanner, async (req, res) => {
+app.get('/api/patrocinadores/status/:id', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) return res.json({ sucesso: false });
-    
     if (!Number.isFinite(id) || id <= 0) {
       return res.status(400).json({ erro: 'ID inválido.' });
     }
 
     const rows = await sql`
-      SELECT id, ativo, pix_txid, valor_pago, expira_em
+      SELECT id, ativo, pix_txid, valor_pago, expira_em, assinatura_id, assinatura_status
       FROM patrocinadores_banners
       WHERE id = ${id}
       LIMIT 1;
@@ -890,6 +1133,18 @@ app.post('/api/patrocinadores/:id/interacao', limitarInteracaoBanner, async (req
     if (!rows.length) return res.status(404).json({ erro: 'Banner não encontrado.' });
 
     const banner = rows[0];
+
+    // Assinatura no cartão: confere direto no Mercado Pago
+    if (banner.assinatura_id && !banner.ativo) {
+      const atual = await sincronizarAssinaturaBanner(banner);
+      return res.json({
+        id: atual.id,
+        ativo: Boolean(atual.ativo),
+        assinatura_status: atual.assinatura_status,
+        expira_em: atual.expira_em
+      });
+    }
+
     if (!banner.ativo && banner.pix_txid) {
       const accessToken = await obterTokenMercadoPagoBackend();
       if (accessToken) {
