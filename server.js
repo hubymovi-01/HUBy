@@ -752,6 +752,194 @@ function normalizarWhatsappBanner(valor) {
 }
 const textoBanner = (valor, max) => String(valor ?? '').replace(/[<>]/g, '').trim().slice(0, max);
 
+
+// ============================================================================
+// CONFIGURAÇÃO DO PORTAL DO PARCEIRO (editável no painel admin)
+// Contato, textos da página anuncie.html e os pacotes/planos de banner.
+// ============================================================================
+const PORTAL_PARCEIROS_PADRAO = {
+  portal_aberto: true,
+  aceitar_pix: true,
+  whatsapp: '',
+  mensagem_whatsapp: 'Olá, HUBy! Tenho uma empresa e quero ser parceiro e anunciar no app.',
+  email_contato: 'hubymovi@gmail.com',
+  hero_titulo: 'Sua empresa na tela de quem anda pela cidade.',
+  hero_texto: 'Publique o banner da sua loja dentro do app HUBy. Os passageiros veem sua oferta e falam com você direto no WhatsApp, com um toque.',
+  planos: [
+    {
+      id: 'mensal_vip',
+      nome: 'Mensal VIP',
+      descricao: 'Máxima visibilidade: aparece logo que o passageiro abre o app.',
+      valor: 150,
+      popup: true,
+      prioridade: 10,
+      fita: '🔥 Mais escolhido',
+      ativo: true,
+      beneficios: [
+        'Banner na vitrine de parceiros',
+        'Destaque no pop-up ao abrir o app',
+        'Prioridade na ordem de exibição',
+        'Botão direto para o seu WhatsApp',
+        'Cupom de desconto exclusivo'
+      ]
+    },
+    {
+      id: 'mensal_vitrine',
+      nome: 'Vitrine Local',
+      descricao: 'Presença fixa na vitrine, ideal para começar.',
+      valor: 90,
+      popup: false,
+      prioridade: 5,
+      fita: '',
+      ativo: true,
+      beneficios: [
+        'Banner fixo na vitrine de parceiros',
+        'Botão direto para o seu WhatsApp',
+        'Cupom promocional opcional'
+      ]
+    }
+  ]
+};
+
+const MAX_PLANOS_PORTAL = 4;
+const textoPortal = (valor, max) => String(valor ?? '').replace(/[<>]/g, '').trim().slice(0, max);
+
+function normalizarPlanoPortal(p, indice) {
+  const idBruto = String(p?.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30);
+  const id = idBruto.length >= 2 ? idBruto : `plano_${indice + 1}`;
+  const valor = Math.round(Number(p?.valor) * 100) / 100;
+  const prioridade = Math.round(Number(p?.prioridade));
+  const beneficios = (Array.isArray(p?.beneficios) ? p.beneficios : String(p?.beneficios || '').split('\n'))
+    .map((b) => textoPortal(b, 80))
+    .filter(Boolean)
+    .slice(0, 8);
+
+  return {
+    id,
+    nome: textoPortal(p?.nome, 40) || `Plano ${indice + 1}`,
+    descricao: textoPortal(p?.descricao, 140),
+    valor: Number.isFinite(valor) ? valor : 0,
+    popup: Boolean(p?.popup),
+    prioridade: Number.isFinite(prioridade) ? Math.min(Math.max(prioridade, 1), 10) : 5,
+    fita: textoPortal(p?.fita, 30),
+    ativo: p?.ativo !== false,
+    beneficios
+  };
+}
+
+function normalizarConfigPortal(bruto) {
+  const c = { ...PORTAL_PARCEIROS_PADRAO, ...(bruto && typeof bruto === 'object' ? bruto : {}) };
+  const planosBrutos = Array.isArray(c.planos) && c.planos.length ? c.planos : PORTAL_PARCEIROS_PADRAO.planos;
+
+  const vistos = new Set();
+  const planos = planosBrutos.slice(0, MAX_PLANOS_PORTAL).map(normalizarPlanoPortal).map((p, i) => {
+    if (vistos.has(p.id)) p.id = `${p.id}_${i + 1}`;
+    vistos.add(p.id);
+    return p;
+  });
+
+  return {
+    portal_aberto: c.portal_aberto !== false,
+    aceitar_pix: c.aceitar_pix !== false,
+    whatsapp: String(c.whatsapp || '').replace(/\D/g, '').slice(0, 13),
+    mensagem_whatsapp: textoPortal(c.mensagem_whatsapp, 200) || PORTAL_PARCEIROS_PADRAO.mensagem_whatsapp,
+    email_contato: textoPortal(c.email_contato, 120),
+    hero_titulo: textoPortal(c.hero_titulo, 90) || PORTAL_PARCEIROS_PADRAO.hero_titulo,
+    hero_texto: textoPortal(c.hero_texto, 260) || PORTAL_PARCEIROS_PADRAO.hero_texto,
+    planos
+  };
+}
+
+let cachePortalParceiros = { dados: null, em: 0 };
+
+async function lerConfigPortal() {
+  if (cachePortalParceiros.dados && Date.now() - cachePortalParceiros.em < 60 * 1000) {
+    return cachePortalParceiros.dados;
+  }
+  let dados = normalizarConfigPortal(null);
+  try {
+    const rows = await sql`
+      SELECT valor::text AS valor_txt FROM configuracoes_plataforma
+      WHERE chave = 'portal_parceiros' LIMIT 1;
+    `;
+    if (rows.length) dados = normalizarConfigPortal(extrairObjetoJSONB(rows[0].valor_txt, {}));
+  } catch (e) {
+    console.warn('Aviso ao ler config do portal de parceiros:', e.message);
+  }
+  cachePortalParceiros = { dados, em: Date.now() };
+  return dados;
+}
+
+// Plano escolhido pela empresa (só planos ativos e com valor válido)
+async function obterPlanoPortal(idPlano) {
+  const cfg = await lerConfigPortal();
+  const ativos = cfg.planos.filter((p) => p.ativo && p.valor >= 1);
+  return ativos.find((p) => p.id === String(idPlano || '')) || null;
+}
+
+// Público: a página anuncie.html e o botão do app leem daqui
+app.get('/api/parceiros/config', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const cfg = await lerConfigPortal();
+    res.json({ ...cfg, planos: cfg.planos.filter((p) => p.ativo && p.valor >= 1) });
+  } catch (err) {
+    res.status(500).json({ erro: 'Erro ao carregar o portal de parceiros.' });
+  }
+});
+
+// Admin: lê tudo (inclusive planos pausados)
+app.get('/api/parceiros/admin/config', autenticarAdminLocal, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    cachePortalParceiros = { dados: null, em: 0 };
+    res.json(await lerConfigPortal());
+  } catch (err) {
+    res.status(500).json({ erro: 'Erro ao carregar a configuração.' });
+  }
+});
+
+// Admin: salva contato, textos e pacotes
+app.put('/api/parceiros/admin/config', autenticarAdminLocal, async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!Array.isArray(b.planos) || !b.planos.length) {
+      return res.status(400).json({ erro: 'Cadastre pelo menos 1 pacote.' });
+    }
+    if (b.planos.length > MAX_PLANOS_PORTAL) {
+      return res.status(400).json({ erro: `Máximo de ${MAX_PLANOS_PORTAL} pacotes.` });
+    }
+    const zap = String(b.whatsapp || '').replace(/\D/g, '');
+    if (zap && (zap.length < 10 || zap.length > 13)) {
+      return res.status(400).json({ erro: 'WhatsApp inválido. Use DDD + número (ex.: 89999999999).' });
+    }
+    for (const p of b.planos) {
+      const v = Number(p?.valor);
+      if (!textoPortal(p?.nome, 40)) return res.status(400).json({ erro: 'Todo pacote precisa de um nome.' });
+      if (!Number.isFinite(v) || v < 1 || v > 10000) {
+        return res.status(400).json({ erro: `Valor inválido no pacote "${textoPortal(p?.nome, 40)}". Use entre R$ 1 e R$ 10.000.` });
+      }
+    }
+
+    const cfg = normalizarConfigPortal(b);
+    if (!cfg.planos.some((p) => p.ativo)) {
+      return res.status(400).json({ erro: 'Deixe pelo menos 1 pacote ativo.' });
+    }
+
+    const jsonTexto = JSON.stringify(cfg);
+    await sql`
+      INSERT INTO configuracoes_plataforma (chave, valor, atualizado_em)
+      VALUES ('portal_parceiros', (${jsonTexto}::text)::jsonb, CURRENT_TIMESTAMP)
+      ON CONFLICT (chave) DO UPDATE
+      SET valor = (${jsonTexto}::text)::jsonb, atualizado_em = CURRENT_TIMESTAMP;
+    `;
+    cachePortalParceiros = { dados: cfg, em: Date.now() };
+    res.json({ sucesso: true, config: cfg });
+  } catch (err) {
+    console.error('Erro ao salvar config do portal de parceiros:', err);
+    res.status(500).json({ erro: 'Falha ao salvar a configuração.' });
+  }
+});
 // Banners criados pelo portal e NUNCA pagos são apagados depois de 24h (não enchem o banco)
 async function limparBannersNaoPagos() {
   try {
@@ -791,10 +979,17 @@ app.post('/api/patrocinadores/checkout-pix', limitarCheckoutBanner, async (req, 
     if (whatsappFinal === null) {
       return res.status(400).json({ erro: 'WhatsApp inválido. Use DDD + número (ex.: 89999999999).' });
     }
-    const ehVip = String(plano).toLowerCase() === 'mensal_vip';
-    const valorPlano = ehVip ? 150.00 : 90.00;
-    const exibirPopup = ehVip;
-    const prioridade = ehVip ? 10 : 5;
+        const cfgPortal = await lerConfigPortal();
+    if (!cfgPortal.portal_aberto || !cfgPortal.aceitar_pix) {
+      return res.status(403).json({ erro: 'O pagamento por Pix não está disponível no momento.' });
+    }
+    const planoCfg = await obterPlanoPortal(plano);
+    if (!planoCfg) {
+      return res.status(400).json({ erro: 'Pacote indisponível. Atualize a página e escolha outro.' });
+    }
+    const valorPlano = planoCfg.valor;
+    const exibirPopup = planoCfg.popup;
+    const prioridade = planoCfg.prioridade;
 
     const [criado] = await sql`
       INSERT INTO patrocinadores_banners (
@@ -812,7 +1007,7 @@ app.post('/api/patrocinadores/checkout-pix', limitarCheckoutBanner, async (req, 
         ${exibirPopup},
         ${prioridade},
         FALSE,
-        ${ehVip ? 'mensal_vip' : 'mensal_vitrine'},
+        ${planoCfg.id},
         ${valorPlano}
       )
       RETURNING id;
@@ -882,10 +1077,6 @@ app.post('/api/patrocinadores/checkout-pix', limitarCheckoutBanner, async (req, 
 // renovado automaticamente a cada pagamento. Se a assinatura for cancelada,
 // o banner sai do ar quando acabar o período já pago.
 // ============================================================================
-const PLANOS_BANNER = {
-  mensal_vip: { nome: 'Plano Mensal VIP', valor: 150.00, popup: true, prioridade: 10 },
-  mensal_vitrine: { nome: 'Plano Vitrine Local', valor: 90.00, popup: false, prioridade: 5 }
-};
 const URL_PORTAL_PARCEIROS = process.env.URL_PORTAL_PARCEIROS || 'https://hubymovi-01.github.io/HUBy/anuncie.html';
 const DIAS_TOLERANCIA_ASSINATURA = 3;
 
@@ -966,8 +1157,15 @@ app.post('/api/patrocinadores/checkout-assinatura', limitarCheckoutBanner, async
   let bannerId = null;
   try {
     const b = req.body || {};
-    const plano = PLANOS_BANNER[String(b.plano || '')] ? String(b.plano) : 'mensal_vip';
-    const cfg = PLANOS_BANNER[plano];
+       const cfgPortal = await lerConfigPortal();
+    if (!cfgPortal.portal_aberto) {
+      return res.status(403).json({ erro: 'As vagas para novos parceiros estão fechadas no momento.' });
+    }
+    const cfg = await obterPlanoPortal(b.plano);
+    if (!cfg) {
+      return res.status(400).json({ erro: 'Pacote indisponível. Atualize a página e escolha outro.' });
+    }
+    const plano = cfg.id;
 
     const nomeEmpresa = textoBanner(b.nome_empresa, 100);
     const tituloOferta = textoBanner(b.titulo_oferta, 120);

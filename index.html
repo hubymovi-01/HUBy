@@ -712,10 +712,9 @@
         <p class="loading-txt">Carregando parceiros oficiais...</p>
       </div>
 
-      <!-- BOTÃO EXTERNO PARA PORTAL DO ANUNCIANTE (0% TAXA PLAY STORE) -->
-      <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
-               <a href="https://wa.me/55NUMERODAHUBY?text=Ol%C3%A1%2C%20HUBy!%20Tenho%20uma%20empresa%20e%20quero%20ser%20parceiro%20e%20anunciar%20no%20app."
-          target="_blank" rel="noopener"
+            <!-- BOTÃO "SEJA PARCEIRO" → WHATSAPP COMERCIAL (número vem do painel admin) -->
+      <div id="boxSejaParceiro" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+        <a id="btnSejaParceiroZap" href="#" target="_blank" rel="noopener"
           style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 12px; border-radius: 12px; background: rgba(37, 211, 102, 0.14); border: 1px solid rgba(37, 211, 102, 0.45); color: #25D366; font-size: 12.5px; font-weight: 800; text-decoration: none;">
           💬 Quero ser parceiro • Falar no WhatsApp
         </a>
@@ -723,6 +722,22 @@
           Tem uma empresa? Fale com a gente para anunciar no HUBy.
         </p>
       </div>
+      <script type="module">
+        import { API_URL } from './js/config.js';
+        (async () => {
+          try {
+            const resp = await fetch(`${API_URL}/api/parceiros/config`);
+            if (!resp.ok) return;
+            const cfg = await resp.json();
+            const numero = String(cfg.whatsapp || '').replace(/\D/g, '');
+            if (numero.length < 10) return;
+            const comPais = numero.startsWith('55') ? numero : `55${numero}`;
+            const texto = encodeURIComponent(cfg.mensagem_whatsapp || 'Olá, HUBy! Quero ser parceiro.');
+            document.getElementById('btnSejaParceiroZap').href = `https://wa.me/${comPais}?text=${texto}`;
+            document.getElementById('boxSejaParceiro').style.display = 'block';
+          } catch (e) {}
+        })();
+      </script>
     </div>
   </div>
 
