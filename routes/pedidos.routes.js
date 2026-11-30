@@ -17,6 +17,68 @@ import {
 const TEMPO_TOLERANCIA_ESPERA_SEG = 180; // 3 minutos de tolerância após motorista chegar
 const VALOR_TAXA_CANCELAMENTO = 5.00;
 const RAIO_MAXIMO_KM = 15.0; // Distância máxima para um motorista ver uma corrida
+
+// ============================================================================
+// ENDEREÇO COM NOME DA RUA (em vez de coordenadas)
+// Quando o passageiro usa o GPS ou toca no mapa, o app manda só as coordenadas
+// ("Local atual (-8.36, -42.25)"). Aqui o servidor troca pelo nome da rua,
+// usando o OpenStreetMap (mesmo serviço de mapas do app).
+// ============================================================================
+const REGEX_ENDERECO_COORDS = /^(Local atual|Partida|Destino)\s*\(\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*\)/i;
+const cacheEnderecos = new Map();
+
+async function nomeDaRuaPorCoordenadas(lat, lng) {
+  const la = Number(lat);
+  const lo = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return null;
+
+  const chave = `${la.toFixed(4)},${lo.toFixed(4)}`;
+  if (cacheEnderecos.has(chave)) return cacheEnderecos.get(chave);
+
+  const controle = new AbortController();
+  const timer = setTimeout(() => controle.abort(), 3500);
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&zoom=18&addressdetails=1&accept-language=pt-BR`;
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'HUBy/1.0 (hubymovi@gmail.com)' },
+      signal: controle.signal
+    });
+    if (!resp.ok) return null;
+    const dados = await resp.json();
+    const a = dados?.address || {};
+
+    const rua = a.road || a.pedestrian || a.footway || a.residential || a.path || '';
+    const numero = a.house_number ? `, ${a.house_number}` : '';
+    const bairro = a.suburb || a.neighbourhood || a.quarter || a.city_district || a.hamlet || '';
+    const lugar = dados?.name && dados.name !== rua ? dados.name : '';
+
+    let nome = '';
+    if (lugar && rua) nome = `${lugar} - ${rua}${numero}`;
+    else if (rua) nome = `${rua}${numero}${bairro ? ` - ${bairro}` : ''}`;
+    else if (lugar) nome = `${lugar}${bairro ? ` - ${bairro}` : ''}`;
+    else nome = String(dados?.display_name || '').split(',').slice(0, 2).join(',').trim();
+
+    nome = nome.replace(/[<>]/g, '').slice(0, 200);
+    if (!nome) return null;
+
+    if (cacheEnderecos.size > 2000) cacheEnderecos.clear();
+    cacheEnderecos.set(chave, nome);
+    return nome;
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Troca só a parte "Local atual (lat, lng)" pelo nome da rua e mantém o resto
+// (ex.: os dados do recebedor nas entregas). Se não achar, devolve como veio.
+async function melhorarEndereco(texto, lat, lng) {
+  const original = String(texto || '').trim();
+  if (!REGEX_ENDERECO_COORDS.test(original)) return original;
+  const nome = await nomeDaRuaPorCoordenadas(lat, lng);
+  return nome ? original.replace(REGEX_ENDERECO_COORDS, nome) : original;
+}
 const VALOR_ADICIONAIS_MAX = 500; // Teto de segurança para adicionais enviados pelo app
 const FOTO_MAX_CARACTERES = 700000; // ~500 KB em base64
 
@@ -442,8 +504,8 @@ export default function pedidosRouter(io) {
 
       const clienteId = String(req.usuario.id);
 
-      const endOrigem = origem_endereco || origem;
-      const endDestino = destino_endereco || destino;
+      let endOrigem = origem_endereco || origem;
+      let endDestino = destino_endereco || destino;
 
       if (!endOrigem || !endDestino) {
         return res.status(400).json({ erro: 'Dados incompletos para registo da viagem.' });
@@ -483,6 +545,12 @@ export default function pedidosRouter(io) {
       if (!coordsOk) {
         return res.status(400).json({ erro: 'Defina a origem e o destino no mapa.' });
       }
+
+      // Coordenadas → nome da rua (o motorista vê "Av. Abel Modesto" em vez de números)
+      [endOrigem, endDestino] = await Promise.all([
+        melhorarEndereco(endOrigem, origLat, origLng),
+        melhorarEndereco(endDestino, destLat, destLng)
+      ]);
 
       const { lista: paradasValidas, qtd: qtdParadas } = contarParadasReais(paradas);
       const catPreco = chaveCategoriaPreco(sub_tipo_id || subTipoId || tipo || 'carro');
