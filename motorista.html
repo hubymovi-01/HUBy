@@ -9,8 +9,48 @@
   <meta http-equiv="Expires" content="0">
   <title>HUBy Motorista • Modo Parceiro</title>
 
-  <link rel="manifest" href="./manifest.json">
+    <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#090D16">
+    <script>
+    // iPhone (Safari) só libera som depois de um toque na tela.
+    // Todos os sons do app passam a usar um único canal de áudio,
+    // que é destravado no primeiro toque — assim o bipe da chamada toca.
+    (function () {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC || window.__hubyAudioUnico) return;
+      window.__hubyAudioUnico = true;
+
+      var compartilhado = null;
+      function obter() {
+        if (!compartilhado || compartilhado.state === 'closed') compartilhado = new AC();
+        return compartilhado;
+      }
+      function HubyAudioContext() { return obter(); }
+      HubyAudioContext.prototype = AC.prototype;
+      window.AudioContext = HubyAudioContext;
+      window.webkitAudioContext = HubyAudioContext;
+
+      function destravar() {
+        var c = obter();
+        if (c.state === 'suspended') { try { c.resume(); } catch (e) {} }
+        try {
+          var b = c.createBuffer(1, 1, 22050);
+          var s = c.createBufferSource();
+          s.buffer = b;
+          s.connect(c.destination);
+          s.start(0);
+        } catch (e) {}
+      }
+      ['touchend', 'pointerdown', 'click'].forEach(function (ev) {
+        window.addEventListener(ev, destravar, { passive: true, capture: true });
+      });
+    })();
+  </script>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HUBy Motorista">
+  <link rel="apple-touch-icon" sizes="192x192" href="./img/icon-192.png">
   <link rel="icon" href="data:,">
 
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
