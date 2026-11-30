@@ -6,6 +6,7 @@ import jwt from 'jsonwebtoken';
 import { sql, JWT_SECRET } from '../db.js';
 import { autenticarToken } from './pedidos.routes.js';
 import { registrarIndicacaoNoCadastro } from './indicacoes.routes.js';
+import { verificarDocumentosMotoristaIA, salvarResultadoVerificacao } from '../services/verificacao-motorista.js';
 import { enviarEmail, emailConfigurado } from '../services/email.service.js';
 const router = express.Router();
 
@@ -477,7 +478,23 @@ async function handlerCadastro(req, res) {
       const corLimpa = veiculo_cor ? String(veiculo_cor).trim().slice(0, 30) : 'Não informada';
       const catFinal = String(categoria || categoria_veiculo || 'carro').slice(0, 30);
       const idMotorista = novoId('mot');
-      const statusInicial = APROVACAO_AUTOMATICA ? 'aprovado' : 'pendente';
+      // Análise automática da CNH e do CRLV pela IA
+      const analiseIA = await verificarDocumentosMotoristaIA({
+        nome: nomeLimpo,
+        cpf: cpfLimpo,
+        cnhNumero: auditoria.cnhLimpa,
+        categoria: catFinal,
+        placa: auditoria.placaLimpa,
+        fotoCnh: doc_cnh_url,
+        fotoCrlv: doc_crlv_url
+      });
+
+      // Documento com problema: nada é salvo, o motorista corrige e envia de novo
+      if (analiseIA.decisao === 'recusado') {
+        return res.status(400).json({ erro: analiseIA.mensagem, motivos: analiseIA.motivos });
+      }
+
+      const statusInicial = (APROVACAO_AUTOMATICA || analiseIA.decisao === 'aprovado') ? 'aprovado' : 'pendente';
 
       await sql`
         INSERT INTO usuarios (
@@ -516,6 +533,8 @@ async function handlerCadastro(req, res) {
         await sql`DELETE FROM usuarios WHERE id = ${idMotorista};`;
         throw erroMotorista;
       }
+
+      await salvarResultadoVerificacao(idMotorista, analiseIA);
 
       if (codigoConviteLimpo) {
         await registrarIndicacaoNoCadastro({
@@ -1039,7 +1058,7 @@ router.post('/excluir-conta', autenticarToken, async (req, res) => {
     for (const h of hashes) {
       try {
         if (await bcrypt.compare(senha, String(h))) { senhaOk = true; break; }
-      } catch (e) {}
+      } catch (e) { }
     }
     if (!senhaOk) {
       return res.status(403).json({ erro: 'Senha incorreta.' });
@@ -1133,10 +1152,10 @@ router.post('/excluir-conta', autenticarToken, async (req, res) => {
 
     // Códigos de recuperação de senha e de verificação de telefone
     if (emailsAntigos.length) {
-      try { await sql`DELETE FROM codigos_recuperacao_senha WHERE email = ANY(${emailsAntigos});`; } catch (e) {}
+      try { await sql`DELETE FROM codigos_recuperacao_senha WHERE email = ANY(${emailsAntigos});`; } catch (e) { }
     }
     if (telefonesAntigos.length) {
-      try { await sql`DELETE FROM codigos_verificacao WHERE telefone = ANY(${telefonesAntigos});`; } catch (e) {}
+      try { await sql`DELETE FROM codigos_verificacao WHERE telefone = ANY(${telefonesAntigos});`; } catch (e) { }
     }
 
     return res.json({
