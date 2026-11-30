@@ -101,6 +101,7 @@ export class HubyMapa {
     this.watchId = null;
     this.onClickDestinoCallback = null;
     this.gpsFixo = false;
+    this.seguindoUsuario = true;
     this.modoSatelite = false;
     this.mapaPronto = false;
     this._ultimaGeometriaRota = null;
@@ -147,6 +148,16 @@ export class HubyMapa {
       if (layerRef === this.rotaLayer) this.limparRota();
       if (layerRef === this.markerDestino) this.limparDestino();
     };
+
+    // Se a pessoa mexer no mapa (arrastar, dar zoom, girar ou inclinar),
+    // o mapa para de seguir o GPS. Volta a seguir no botão de localização.
+    this.seguindoUsuario = true;
+    const pararDeSeguir = (e) => {
+      if (e && e.originalEvent) this.seguindoUsuario = false;
+    };
+    ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach((evento) => {
+      this.map.on(evento, pararDeSeguir);
+    });
 
     this.map.on('load', () => {
       this.mapaPronto = true;
@@ -314,7 +325,7 @@ export class HubyMapa {
               duration: 1000
             });
             this.gpsFixo = true;
-          } else if (!this.rotaLayer) {
+          } else if (!this.rotaLayer && this.seguindoUsuario) {
             this.map.easeTo({
               center: [lng, lat],
               duration: 800
@@ -338,6 +349,7 @@ export class HubyMapa {
   obterGPS(callbackSucesso) {
     this.origemPersonalizada = false;
     this.gpsFixo = false;
+    this.seguindoUsuario = true;
     if (this.coordsGPSReal) {
       this.definirOrigem(this.coordsGPSReal[0], this.coordsGPSReal[1], null, false);
       this.map?.flyTo({
