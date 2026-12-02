@@ -940,6 +940,198 @@ app.put('/api/parceiros/admin/config', autenticarAdminLocal, async (req, res) =>
     res.status(500).json({ erro: 'Falha ao salvar a configuração.' });
   }
 });
+// ============================================================================
+// RELATÓRIO FINANCEIRO MENSAL (para a contabilidade) — só admin
+// GET /api/admin/relatorio-financeiro?mes=2026-11            → resumo + linhas (JSON)
+// GET /api/admin/relatorio-financeiro?mes=2026-11&formato=csv&tipo=corridas|publicidade
+// Corridas: valor total, comissão HUBy e repasse ao motorista, por forma de pagamento.
+// Publicidade: banners pagos por Pix + cada cobrança mensal das assinaturas no cartão.
+// ============================================================================
+function intervaloDoMes(mesTxt) {
+  const m = String(mesTxt || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const ano = Number(m[1]);
+  const mes = Number(m[2]);
+  if (mes < 1 || mes > 12 || ano < 2024 || ano > 2100) return null;
+  const inicio = `${m[1]}-${m[2]}-01 00:00:00`;
+  const prox = mes === 12 ? `${ano + 1}-01-01 00:00:00` : `${ano}-${String(mes + 1).padStart(2, '0')}-01 00:00:00`;
+  return { inicio, fim: prox };
+}
+
+const dinheiro = (v) => Number((Number(v) || 0).toFixed(2));
+
+async function montarRelatorioFinanceiro(mesTxt) {
+  const faixa = intervaloDoMes(mesTxt);
+  if (!faixa) return null;
+
+  const tarifas = await lerTarifasDoBanco().catch(() => ({}));
+  const taxaPadrao = Number(tarifas?.taxa_plataforma ?? 15);
+
+  // Datas convertidas para o horário de Brasília antes de filtrar o mês
+  const corridasRaw = await sql`
+    WITH t AS (
+      SELECT pedido_id,
+        SUM(CASE WHEN tipo_transacao = 'desconto_comissao_viagem_especie' THEN -valor ELSE 0 END) AS comissao_especie,
+        SUM(CASE WHEN tipo_transacao IN ('credito_corrida_pix_mp', 'repasse_conclusao_admin') THEN valor ELSE 0 END) AS repasse_registrado
+      FROM transacoes_carteira
+      WHERE tipo_usuario = 'motorista'
+      GROUP BY pedido_id
+    )
+    SELECT p.id, p.sub_tipo_label, p.tipo,
+           COALESCE(p.forma_pagamento, p.metodo_pgto, '') AS forma,
+           p.valor_total, p.motorista_id, p.motorista_nome,
+           to_char((p.concluido_em::timestamptz AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD HH24:MI') AS data_local,
+           COALESCE(t.comissao_especie, 0) AS comissao_especie,
+           COALESCE(t.repasse_registrado, 0) AS repasse_registrado
+    FROM pedidos p
+    LEFT JOIN t ON t.pedido_id = p.id::text
+    WHERE LOWER(p.status) = 'concluido'
+      AND p.concluido_em IS NOT NULL
+      AND (p.concluido_em::timestamptz AT TIME ZONE 'America/Sao_Paulo') >= ${faixa.inicio}::timestamp
+      AND (p.concluido_em::timestamptz AT TIME ZONE 'America/Sao_Paulo') < ${faixa.fim}::timestamp
+    ORDER BY p.concluido_em;
+  `;
+
+  const corridas = corridasRaw.map((c) => {
+    const valor = dinheiro(c.valor_total);
+    let comissao;
+    let calculo = 'registrado';
+    if (Number(c.comissao_especie) > 0) {
+      comissao = dinheiro(c.comissao_especie);
+    } else if (Number(c.repasse_registrado) > 0) {
+      comissao = dinheiro(valor - Number(c.repasse_registrado));
+    } else {
+      comissao = dinheiro((valor * taxaPadrao) / 100);
+      calculo = 'estimado';
+    }
+    const forma = String(c.forma || '').toLowerCase();
+    const recebimento = forma === 'pix_mp' ? 'Conta HUBy (Mercado Pago)' : 'Direto ao motorista';
+    return {
+      id: c.id,
+      data: c.data_local,
+      categoria: c.sub_tipo_label || c.tipo || '',
+      forma_pagamento: forma || 'nao_informada',
+      recebimento,
+      valor_total: valor,
+      comissao_huby: comissao,
+      repasse_motorista: dinheiro(valor - comissao),
+      motorista: c.motorista_nome || c.motorista_id || '',
+      calculo
+    };
+  });
+
+  const pixBanners = await sql`
+    SELECT b.id, b.nome_empresa, b.plano, b.valor_pago, b.email_contato,
+           to_char((b.criado_em::timestamptz AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD HH24:MI') AS data_local
+    FROM patrocinadores_banners b
+    WHERE b.pix_txid IS NOT NULL
+      AND b.assinatura_id IS NULL
+      AND b.expira_em IS NOT NULL
+      AND (b.criado_em::timestamptz AT TIME ZONE 'America/Sao_Paulo') >= ${faixa.inicio}::timestamp
+      AND (b.criado_em::timestamptz AT TIME ZONE 'America/Sao_Paulo') < ${faixa.fim}::timestamp
+    ORDER BY b.criado_em;
+  `;
+
+  const assinaturas = await sql`
+    SELECT r.banner_id, r.empresa, r.plano, r.valor, b.email_contato,
+           to_char((r.pago_em AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD HH24:MI') AS data_local
+    FROM receitas_publicidade r
+    LEFT JOIN patrocinadores_banners b ON b.id = r.banner_id
+    WHERE (r.pago_em AT TIME ZONE 'America/Sao_Paulo') >= ${faixa.inicio}::timestamp
+      AND (r.pago_em AT TIME ZONE 'America/Sao_Paulo') < ${faixa.fim}::timestamp
+    ORDER BY r.pago_em;
+  `;
+
+  const publicidade = [
+    ...pixBanners.map((b) => ({
+      banner_id: b.id, data: b.data_local, empresa: b.nome_empresa, plano: b.plano,
+      forma_pagamento: 'Pix (30 dias)', valor: dinheiro(b.valor_pago), email: b.email_contato || ''
+    })),
+    ...assinaturas.map((a) => ({
+      banner_id: a.banner_id, data: a.data_local, empresa: a.empresa, plano: a.plano,
+      forma_pagamento: 'Assinatura cartão (mensal)', valor: dinheiro(a.valor), email: a.email_contato || ''
+    }))
+  ].sort((x, y) => String(x.data).localeCompare(String(y.data)));
+
+  const soma = (lista, campo) => dinheiro(lista.reduce((t, i) => t + Number(i[campo] || 0), 0));
+  const porConta = corridas.filter((c) => c.forma_pagamento === 'pix_mp');
+  const diretas = corridas.filter((c) => c.forma_pagamento !== 'pix_mp');
+
+  const resumo = {
+    mes: mesTxt,
+    corridas: {
+      quantidade: corridas.length,
+      valor_total_corridas: soma(corridas, 'valor_total'),
+      comissao_huby: soma(corridas, 'comissao_huby'),
+      repasse_motoristas: soma(corridas, 'repasse_motorista'),
+      recebidas_na_conta_huby: { quantidade: porConta.length, valor: soma(porConta, 'valor_total'), repasse: soma(porConta, 'repasse_motorista') },
+      pagas_direto_ao_motorista: { quantidade: diretas.length, valor: soma(diretas, 'valor_total'), comissao_a_receber: soma(diretas, 'comissao_huby') },
+      com_comissao_estimada: corridas.filter((c) => c.calculo === 'estimado').length
+    },
+    publicidade: {
+      quantidade: publicidade.length,
+      valor_total: soma(publicidade, 'valor')
+    },
+    receita_huby_total: dinheiro(soma(corridas, 'comissao_huby') + soma(publicidade, 'valor'))
+  };
+
+  return { resumo, corridas, publicidade };
+}
+
+function paraCSV(linhas, colunas) {
+  const celula = (v) => {
+    if (typeof v === 'number') return v.toFixed(2).replace('.', ',');
+    const txt = String(v ?? '').replace(/"/g, '""');
+    return /[;"\n]/.test(txt) ? `"${txt}"` : txt;
+  };
+  const cabecalho = colunas.map((c) => c.titulo).join(';');
+  const corpo = linhas.map((l) => colunas.map((c) => celula(l[c.campo])).join(';'));
+  return '\uFEFF' + [cabecalho, ...corpo].join('\r\n');
+}
+
+app.get('/api/admin/relatorio-financeiro', autenticarAdminLocal, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const mes = String(req.query.mes || '');
+    const rel = await montarRelatorioFinanceiro(mes);
+    if (!rel) return res.status(400).json({ erro: 'Informe o mês no formato AAAA-MM.' });
+
+    if (String(req.query.formato) !== 'csv') return res.json(rel);
+
+    const tipo = String(req.query.tipo || 'corridas');
+    let csv;
+    if (tipo === 'publicidade') {
+      csv = paraCSV(rel.publicidade, [
+        { titulo: 'Data', campo: 'data' },
+        { titulo: 'Empresa', campo: 'empresa' },
+        { titulo: 'Plano', campo: 'plano' },
+        { titulo: 'Forma de pagamento', campo: 'forma_pagamento' },
+        { titulo: 'Valor (R$)', campo: 'valor' },
+        { titulo: 'E-mail', campo: 'email' },
+        { titulo: 'Banner', campo: 'banner_id' }
+      ]);
+    } else {
+      csv = paraCSV(rel.corridas, [
+        { titulo: 'Data', campo: 'data' },
+        { titulo: 'Corrida', campo: 'id' },
+        { titulo: 'Categoria', campo: 'categoria' },
+        { titulo: 'Forma de pagamento', campo: 'forma_pagamento' },
+        { titulo: 'Recebimento', campo: 'recebimento' },
+        { titulo: 'Valor total (R$)', campo: 'valor_total' },
+        { titulo: 'Comissão HUBy (R$)', campo: 'comissao_huby' },
+        { titulo: 'Repasse motorista (R$)', campo: 'repasse_motorista' },
+        { titulo: 'Motorista', campo: 'motorista' },
+        { titulo: 'Cálculo da comissão', campo: 'calculo' }
+      ]);
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="huby-${tipo}-${mes}.csv"`);
+    return res.send(csv);
+  } catch (err) {
+    console.error('Erro no relatório financeiro:', err);
+    res.status(500).json({ erro: 'Falha ao gerar o relatório.' });
+  }
+});
 // Banners criados pelo portal e NUNCA pagos são apagados depois de 24h (não enchem o banco)
 async function limparBannersNaoPagos() {
   try {
@@ -975,11 +1167,11 @@ app.post('/api/patrocinadores/checkout-pix', limitarCheckoutBanner, async (req, 
     if (!imagemBannerValida(imagem_base64)) {
       return res.status(400).json({ erro: 'A arte precisa ser uma imagem (JPG, PNG ou WEBP) de até 1 MB.' });
     }
-       const whatsappFinal = normalizarWhatsappBanner(whatsapp_link);
+    const whatsappFinal = normalizarWhatsappBanner(whatsapp_link);
     if (whatsappFinal === null) {
       return res.status(400).json({ erro: 'WhatsApp inválido. Use DDD + número (ex.: 89999999999).' });
     }
-        const cfgPortal = await lerConfigPortal();
+    const cfgPortal = await lerConfigPortal();
     if (!cfgPortal.portal_aberto || !cfgPortal.aceitar_pix) {
       return res.status(403).json({ erro: 'O pagamento por Pix não está disponível no momento.' });
     }
@@ -1091,6 +1283,43 @@ async function garantirColunasAssinaturaBanner() {
 }
 garantirColunasAssinaturaBanner();
 
+// Cada cobrança de banner vira uma linha aqui (base do relatório da contabilidade)
+async function garantirTabelaReceitasPublicidade() {
+  try {
+    await sql`
+      CREATE TABLE IF NOT EXISTS receitas_publicidade (
+        id SERIAL PRIMARY KEY,
+        banner_id INTEGER,
+        empresa TEXT,
+        plano TEXT,
+        origem TEXT,
+        referencia TEXT UNIQUE,
+        valor NUMERIC(10,2) NOT NULL,
+        pago_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `;
+  } catch (e) {
+    console.warn('Aviso ao preparar tabela de receitas de publicidade:', e.message);
+  }
+}
+garantirTabelaReceitasPublicidade();
+
+async function registrarReceitaPublicidade({ bannerId, origem, referencia, valor }) {
+  try {
+    const valorNum = Number(valor);
+    if (!referencia || !Number.isFinite(valorNum) || valorNum <= 0) return;
+    await sql`
+      INSERT INTO receitas_publicidade (banner_id, empresa, plano, origem, referencia, valor)
+      SELECT b.id, b.nome_empresa, b.plano, ${origem}, ${referencia}, ${valorNum}
+      FROM patrocinadores_banners b
+      WHERE b.id = ${bannerId}
+      ON CONFLICT (referencia) DO NOTHING;
+    `;
+  } catch (e) {
+    console.warn('[receitas] Falha ao registrar receita de publicidade:', e.message);
+  }
+}
+
 async function chamarApiMercadoPago(caminho, { method = 'GET', corpo = null } = {}) {
   const accessToken = await obterTokenMercadoPagoBackend();
   if (!accessToken) return { ok: false, status: 0, dados: { message: 'Gateway não configurado.' } };
@@ -1140,6 +1369,19 @@ async function sincronizarAssinaturaBanner(banner) {
       RETURNING id, ativo, assinatura_status, expira_em, valor_pago;
     `;
     if (!banner.ativo) io.emit('patrocinadores_atualizados', { bannerId: banner.id, ativo: true });
+
+    // Nova cobrança = a validade avançou (ou é a primeira). Registra 1 receita por mês por banner.
+    const antes = banner.expira_em ? new Date(banner.expira_em).getTime() : 0;
+    const depois = atualizado?.expira_em ? new Date(atualizado.expira_em).getTime() : 0;
+    if (!antes || depois - antes > 24 * 60 * 60 * 1000) {
+      const mesRef = new Date().toISOString().slice(0, 7);
+      await registrarReceitaPublicidade({
+        bannerId: banner.id,
+        origem: 'assinatura_cartao',
+        referencia: `assin_${banner.id}_${mesRef}`,
+        valor: banner.valor_pago
+      });
+    }
   } else {
     // pending, paused ou cancelled: o banner continua só até o fim do período já pago (expira_em)
     [atualizado] = await sql`
@@ -1157,7 +1399,7 @@ app.post('/api/patrocinadores/checkout-assinatura', limitarCheckoutBanner, async
   let bannerId = null;
   try {
     const b = req.body || {};
-       const cfgPortal = await lerConfigPortal();
+    const cfgPortal = await lerConfigPortal();
     if (!cfgPortal.portal_aberto) {
       return res.status(403).json({ erro: 'As vagas para novos parceiros estão fechadas no momento.' });
     }
@@ -1248,7 +1490,7 @@ app.post('/api/patrocinadores/checkout-assinatura', limitarCheckoutBanner, async
   } catch (err) {
     console.error('Erro em POST /api/patrocinadores/checkout-assinatura:', err);
     if (bannerId) {
-      try { await sql`DELETE FROM patrocinadores_banners WHERE id = ${bannerId} AND assinatura_id IS NULL;`; } catch (e) {}
+      try { await sql`DELETE FROM patrocinadores_banners WHERE id = ${bannerId} AND assinatura_id IS NULL;`; } catch (e) { }
     }
     return res.status(500).json({ erro: 'Falha ao iniciar a assinatura.' });
   }
