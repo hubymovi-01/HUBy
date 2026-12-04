@@ -6,6 +6,7 @@ import { sql } from '../db.js';
 import { autenticarToken } from './pedidos.routes.js';
 import { lerTarifasDoBanco, extrairObjetoJSONB } from './admin.routes.js';
 import { avisarCorrida, avisarAdmins } from '../services/salas-socket.js';
+import { prepararPixCorrida, marcarCobrancaSplit, consultarPagamentoSplit, cobrancaEhSplit } from '../services/mp-split.js';
 
 const router = express.Router();
 const EM_PRODUCAO = process.env.NODE_ENV === 'production';
@@ -458,9 +459,13 @@ export async function liquidarCorridaPixPorPedidoId(pedidoId, valorPagoMP, txid,
     const novoTotalCorridas = Number(motDados?.total_corridas || 0) + 1;
     novoNivel = calcularNivelPorMetricas(novoTotalCorridas, motDados?.avaliacao_media ?? 5.0, tarifas);
 
+    // Split: o dinheiro do motorista já caiu direto na conta Mercado Pago dele (não vai para a carteira)
+    const split = await cobrancaEhSplit(idLimpo);
+    const creditoCarteira = split ? 0 : repasseMotorista;
+
     const motAtualizado = await sql`
       UPDATE motoristas
-      SET saldo_carteira = COALESCE(saldo_carteira, 0) + ${repasseMotorista},
+      SET saldo_carteira = COALESCE(saldo_carteira, 0) + ${creditoCarteira},
           total_corridas = ${novoTotalCorridas},
           nivel = ${novoNivel}
       WHERE id::text = ${String(motoristaId)}::text
@@ -474,7 +479,7 @@ export async function liquidarCorridaPixPorPedidoId(pedidoId, valorPagoMP, txid,
     try {
       await sql`
         INSERT INTO transacoes_carteira (usuario_id, tipo_usuario, tipo_transacao, valor, pedido_id)
-        VALUES (${String(idRealMot)}, 'motorista', 'credito_corrida_pix_mp', ${repasseMotorista}, ${idLimpo});
+        VALUES (${String(idRealMot)}, 'motorista', ${split ? 'comissao_split_mp' : 'credito_corrida_pix_mp'}, ${split ? split.comissao : repasseMotorista}, ${idLimpo});
       `;
     } catch (eTrans) {}
   }
@@ -587,12 +592,13 @@ router.post('/pix/gerar', autenticarToken, async (req, res) => {
     const usuarioId = String(req.usuario.id);
     const { valor, pedidoId } = req.body;
     let valorNum = lerValor(valor);
+    let motoristaDaCorrida = null;
 
     if (pedidoId) {
       // Só o passageiro ou o motorista da corrida podem gerar o Pix dela
       const ids = idsDoToken(req);
       const pedido = await sql`
-        SELECT valor_total FROM pedidos
+        SELECT valor_total, motorista_id FROM pedidos
         WHERE id::text = ${String(pedidoId)}::text
           AND (cliente_id::text = ANY(${ids}) OR motorista_id::text = ANY(${ids}))
         LIMIT 1;
@@ -601,6 +607,7 @@ router.post('/pix/gerar', autenticarToken, async (req, res) => {
         return res.status(404).json({ erro: 'Corrida não localizada.' });
       }
       valorNum = lerValor(pedido[0].valor_total);
+      motoristaDaCorrida = pedido[0].motorista_id || null;
     }
 
     if (!valorNum || valorNum < 0.5) {
@@ -644,7 +651,19 @@ router.post('/pix/gerar', autenticarToken, async (req, res) => {
       notification_url: notificationUrl
     };
 
-    const mpRes = await mp.payment.create({ body: bodyMP });
+    // Split: Pix da corrida criado na conta Mercado Pago do motorista, com a comissão da HUBy
+    const split = pedidoId ? await prepararPixCorrida(motoristaDaCorrida, valorNum) : { usarSplit: false };
+    if (split.erro) {
+      return res.status(409).json({ erro: split.erro });
+    }
+
+    let mpRes;
+    if (split.usarSplit) {
+      const pagamentoMotorista = new Payment(new MercadoPagoConfig({ accessToken: split.accessToken }));
+      mpRes = await pagamentoMotorista.create({ body: { ...bodyMP, application_fee: split.applicationFee } });
+    } else {
+      mpRes = await mp.payment.create({ body: bodyMP });
+    }
     const txid = String(mpRes.id);
     const copiaCola = mpRes.point_of_interaction?.transaction_data?.qr_code;
     const qrCodeBase64 = mpRes.point_of_interaction?.transaction_data?.qr_code_base64;
@@ -661,6 +680,10 @@ router.post('/pix/gerar', autenticarToken, async (req, res) => {
       `;
     } catch (eDb) {
       console.warn('Aviso ao gravar cobrancas_pix:', eDb.message);
+    }
+
+    if (split.usarSplit) {
+      await marcarCobrancaSplit(txid, motoristaDaCorrida, split.applicationFee);
     }
 
     return res.json({
@@ -689,7 +712,16 @@ router.post('/webhook/mercadopago', async (req, res) => {
     const mp = await obterClienteMercadoPago();
     if (!mp || !mp.payment) return res.status(200).send('OK');
 
-    const info = await mp.payment.get({ id: paymentId });
+    // Pix de split fica na conta do motorista: consulta com o token dele
+    let info = null;
+    try {
+      info = await mp.payment.get({ id: paymentId });
+    } catch (eGet) {
+      info = null;
+    }
+    if (!info?.status) info = await consultarPagamentoSplit(paymentId);
+    if (!info) return res.status(200).send('OK');
+
     if (info.status === 'approved') {
       const io = obterIo(req);
       let refExtraida = info.external_reference || null;
@@ -756,7 +788,13 @@ router.get('/pix/status/:txid', autenticarToken, async (req, res) => {
     const mp = await obterClienteMercadoPago();
     if (mp && mp.payment && txid && txid !== 'undefined' && txid !== 'null') {
       try {
-        const info = await mp.payment.get({ id: String(txid) });
+        let info = null;
+        try {
+          info = await mp.payment.get({ id: String(txid) });
+        } catch (eGet) {
+          info = null;
+        }
+        if (!info?.status) info = await consultarPagamentoSplit(String(txid));
         if (info && info.status === 'approved') {
           let idAlvo = cobranca?.pedido_id || info.external_reference || null;
           if (!idAlvo && info.description) {

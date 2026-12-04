@@ -9,6 +9,7 @@ import { lerTarifasDoBanco, extrairObjetoJSONB } from './admin.routes.js';
 import { dispararPushParaMotoristas } from './push.routes.js';
 import { liquidarBonusIndicacaoPrimeiraCorrida } from './indicacoes.routes.js';
 import { calcularCotacao, chaveCategoriaPreco, CATEGORIAS_PRECO } from '../services/precificacao.service.js';
+import { prepararPixCorrida, marcarCobrancaSplit } from '../services/mp-split.js';
 import {
   avisarCorrida, avisarAdmins, avisarMotoristas,
   colocarPassageiroNaCorrida, colocarMotoristaNaCorrida
@@ -1547,7 +1548,14 @@ export default function pedidosRouter(io) {
         return res.status(400).json({ erro: 'Valor da corrida inválido para cobrança Pix.' });
       }
 
-      const client = new MercadoPagoConfig({ accessToken });
+      // Split: com o Mercado Pago do motorista conectado, o Pix é criado na conta dele
+      // e só a comissão (application_fee) cai na conta da HUBy
+      const split = await prepararPixCorrida(pedido.motorista_id, valorTotal);
+      if (split.erro) {
+        return res.status(409).json({ erro: split.erro });
+      }
+
+      const client = new MercadoPagoConfig({ accessToken: split.usarSplit ? split.accessToken : accessToken });
       const payment = new Payment(client);
       const notificationUrl = `${process.env.API_URL || 'https://huby.onrender.com'}/api/carteira/webhook/mercadopago`;
 
@@ -1558,6 +1566,7 @@ export default function pedidosRouter(io) {
           external_reference: String(id),
           payment_method_id: 'pix',
           notification_url: notificationUrl,
+          ...(split.usarSplit ? { application_fee: split.applicationFee } : {}),
           payer: {
             email: 'passageiro@huby.app',
             first_name: 'Passageiro',
@@ -1588,6 +1597,10 @@ export default function pedidosRouter(io) {
         `;
       } catch (ePix) {
         console.warn('Aviso cobrancas_pix:', ePix.message);
+      }
+
+      if (split.usarSplit) {
+        await marcarCobrancaSplit(txidGerado, pedido.motorista_id, split.applicationFee);
       }
 
       const payloadPix = {
@@ -1783,7 +1796,7 @@ export default function pedidosRouter(io) {
       const onlineExplicito = req.body?.online;
       const novoStatus = typeof onlineExplicito === 'boolean' ? onlineExplicito : !mot.status_online;
 
-            if (novoStatus && !motoristaAprovado(mot)) {
+      if (novoStatus && !motoristaAprovado(mot)) {
         return res.status(403).json({ erro: 'Seu cadastro ainda está em análise. Você poderá ficar online após a aprovação.', online: false });
       }
 

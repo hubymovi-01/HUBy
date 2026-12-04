@@ -19,6 +19,7 @@ import marketplaceRouter from './routes/marketplace.routes.js';
 import pushRoutes from './routes/push.routes.js';
 import indicacoesRoutes from './routes/indicacoes.routes.js';
 import suporteRouter from './routes/suporte.routes.js';
+import mpOauthRoutes, { exigirMercadoPagoParaFicarOnline } from './routes/mp-oauth.routes.js';
 
 dotenv.config();
 
@@ -972,7 +973,8 @@ async function montarRelatorioFinanceiro(mesTxt) {
     WITH t AS (
       SELECT pedido_id,
         SUM(CASE WHEN tipo_transacao = 'desconto_comissao_viagem_especie' THEN -valor ELSE 0 END) AS comissao_especie,
-        SUM(CASE WHEN tipo_transacao IN ('credito_corrida_pix_mp', 'repasse_conclusao_admin') THEN valor ELSE 0 END) AS repasse_registrado
+        SUM(CASE WHEN tipo_transacao IN ('credito_corrida_pix_mp', 'repasse_conclusao_admin') THEN valor ELSE 0 END) AS repasse_registrado,
+        SUM(CASE WHEN tipo_transacao = 'comissao_split_mp' THEN valor ELSE 0 END) AS comissao_split
       FROM transacoes_carteira
       WHERE tipo_usuario = 'motorista'
       GROUP BY pedido_id
@@ -982,7 +984,8 @@ async function montarRelatorioFinanceiro(mesTxt) {
            p.valor_total, p.motorista_id, p.motorista_nome,
            to_char((p.concluido_em::timestamptz AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD HH24:MI') AS data_local,
            COALESCE(t.comissao_especie, 0) AS comissao_especie,
-           COALESCE(t.repasse_registrado, 0) AS repasse_registrado
+           COALESCE(t.repasse_registrado, 0) AS repasse_registrado,
+           COALESCE(t.comissao_split, 0) AS comissao_split
     FROM pedidos p
     LEFT JOIN t ON t.pedido_id = p.id::text
     WHERE LOWER(p.status) = 'concluido'
@@ -991,12 +994,14 @@ async function montarRelatorioFinanceiro(mesTxt) {
       AND (p.concluido_em::timestamptz AT TIME ZONE 'America/Sao_Paulo') < ${faixa.fim}::timestamp
     ORDER BY p.concluido_em;
   `;
-
   const corridas = corridasRaw.map((c) => {
     const valor = dinheiro(c.valor_total);
     let comissao;
     let calculo = 'registrado';
-    if (Number(c.comissao_especie) > 0) {
+    const ehSplit = Number(c.comissao_split) > 0;
+    if (ehSplit) {
+      comissao = dinheiro(c.comissao_split);
+    } else if (Number(c.comissao_especie) > 0) {
       comissao = dinheiro(c.comissao_especie);
     } else if (Number(c.repasse_registrado) > 0) {
       comissao = dinheiro(valor - Number(c.repasse_registrado));
@@ -1005,7 +1010,9 @@ async function montarRelatorioFinanceiro(mesTxt) {
       calculo = 'estimado';
     }
     const forma = String(c.forma || '').toLowerCase();
-    const recebimento = forma === 'pix_mp' ? 'Conta HUBy (Mercado Pago)' : 'Direto ao motorista';
+    const recebimento = ehSplit
+      ? 'Split: comissão na conta HUBy, resto na conta MP do motorista'
+      : (forma === 'pix_mp' ? 'Conta HUBy (Mercado Pago)' : 'Direto ao motorista');
     return {
       id: c.id,
       data: c.data_local,
@@ -1054,8 +1061,8 @@ async function montarRelatorioFinanceiro(mesTxt) {
   ].sort((x, y) => String(x.data).localeCompare(String(y.data)));
 
   const soma = (lista, campo) => dinheiro(lista.reduce((t, i) => t + Number(i[campo] || 0), 0));
-  const porConta = corridas.filter((c) => c.forma_pagamento === 'pix_mp');
-  const diretas = corridas.filter((c) => c.forma_pagamento !== 'pix_mp');
+  const porConta = corridas.filter((c) => c.recebimento.startsWith('Conta HUBy'));
+  const diretas = corridas.filter((c) => c.recebimento === 'Direto ao motorista');
 
   const resumo = {
     mes: mesTxt,
@@ -1742,6 +1749,9 @@ app.use([
 ], limitarCadastro);
 app.use('/api/auth', authRoutes);
 app.use('/api/usuarios', authRoutes); // nome antigo: aponta para as mesmas rotas seguras
+// Split Mercado Pago: trava "ficar online" sem a conta conectada (só com MP_SPLIT_OBRIGATORIO=true)
+app.put(['/api/pedidos/motoristas/meu-status-online', '/api/motoristas/status-online', '/api/motoristas-regras/status-online'], exigirMercadoPagoParaFicarOnline);
+app.use('/api/mp-oauth', mpOauthRoutes);
 app.use('/api/pedidos', pedidosRouter(io));
 app.use('/api/admin', typeof adminRoutes === 'function' ? adminRoutes(io) : adminRoutes);
 app.use('/api/carteira', carteiraRoutes);
