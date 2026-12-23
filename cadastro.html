@@ -198,7 +198,7 @@
             e CNH</h4>
 
           <div class="aviso-analise">
-            Seus documentos são conferidos automaticamente na hora do cadastro.<br><br>
+            Seus documentos e a foto do veículo são conferidos automaticamente na hora do cadastro.<br><br>
             💳 <b>Obrigatório:</b> ter uma conta <b>Mercado Pago</b> (grátis). Depois de entrar no app, você conecta
             essa conta com um toque. É nela que caem os valores das corridas pagas por Pix, direto para você. Sem a
             conta conectada, não dá para ficar online.
@@ -265,6 +265,15 @@
               <input type="file" id="fileCRLV" class="file-input" accept="image/*" capture="environment">
             </label>
           </div>
+
+          <div class="upload-group">
+            <span>Foto do veículo (com a placa visível)</span>
+            <label class="upload-box" id="boxVeiculo">
+              📸 Tocar para fotografar o veículo
+              <input type="file" id="fileVeiculo" class="file-input" accept="image/*" capture="environment">
+            </label>
+            <span class="dica-campo" style="text-transform: none; letter-spacing: 0; font-weight: 400;">Carro: de frente. Moto: de trás. A placa precisa aparecer inteira. O passageiro vê esta foto quando você aceita a corrida.</span>
+          </div>
         </div>
 
         <label class="termos-box" for="cadTermos">
@@ -293,6 +302,7 @@
     let roleAtual = 'cliente';
     let cnhBase64 = null;
     let crlvBase64 = null;
+    let veiculoBase64 = null;
 
     const urlParams = new URLSearchParams(window.location.search);
     const perfilParam = urlParams.get('perfil');
@@ -439,6 +449,7 @@
 
     processarUpload('fileCNH', 'boxCNH', (b64) => { cnhBase64 = b64; });
     processarUpload('fileCRLV', 'boxCRLV', (b64) => { crlvBase64 = b64; });
+    processarUpload('fileVeiculo', 'boxVeiculo', (b64) => { veiculoBase64 = b64; });
 
     document.getElementById('formCadastroHuby').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -489,6 +500,7 @@
         payload.veiculo_ano = document.getElementById('cadAno').value.trim();
         payload.doc_cnh_url = cnhBase64;
         payload.doc_crlv_url = crlvBase64;
+        payload.foto_veiculo_url = veiculoBase64;
 
         if (payload.cnh.length !== 11) {
           return exibirAlerta('Informe os 11 dígitos da CNH.', 'error');
@@ -502,6 +514,9 @@
         if (!cnhBase64 || !crlvBase64) {
           return exibirAlerta('Envie a foto da CNH e a foto do CRLV.', 'error');
         }
+        if (!veiculoBase64) {
+          return exibirAlerta('Envie a foto do veículo, com a placa visível.', 'error');
+        }
       }
 
       if (!payload.aceitouTermos) {
@@ -513,7 +528,7 @@
 
       try {
         btnSub.disabled = true;
-        if (spanBtn) spanBtn.textContent = 'Criando conta...';
+        if (spanBtn) spanBtn.textContent = roleAtual === 'motorista' ? 'Conferindo documentos...' : 'Criando conta...';
 
         const resp = await fetch(`${API_URL}/api/auth/cadastro`, {
           method: 'POST',

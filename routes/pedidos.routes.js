@@ -1035,6 +1035,71 @@ export default function pedidosRouter(io) {
     }
   });
 
+  // =========================================================================
+  // 6.1 DADOS DE SEGURANÇA DO MOTORISTA PARA O PASSAGEIRO
+  //     Foto do motorista, foto do carro, placa, modelo, cor, nota e nível.
+  //     Só o passageiro desta corrida (ou o admin), só depois do aceite e
+  //     só enquanto a corrida está ativa. Nunca CPF, CNH, telefone ou endereço.
+  // =========================================================================
+  router.get('/:id/motorista-seguranca', autenticarToken, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    try {
+      const { id } = req.params;
+      const pedidos = await sql`
+        SELECT id, status, cliente_id, motorista_id
+        FROM pedidos
+        WHERE id::text = ${String(id)}::text
+        LIMIT 1;
+      `;
+      if (pedidos.length === 0) return res.status(404).json({ erro: 'Corrida não encontrada.' });
+
+      const pedido = pedidos[0];
+      const mot = await buscarMotoristaDoToken(req.usuario);
+      const papel = papelNoPedido(pedido, req.usuario, mot);
+      if (papel !== 'cliente' && papel !== 'admin') {
+        return res.status(404).json({ erro: 'Corrida não encontrada.' });
+      }
+
+      const status = String(pedido.status || '').toLowerCase();
+      if (!pedido.motorista_id || !STATUS_ATIVOS_MOTORISTA.includes(status)) {
+        return res.status(409).json({ erro: 'Os dados do motorista aparecem só durante a corrida.' });
+      }
+
+      const rows = await sql`
+        SELECT nome, foto_perfil_url, veiculo_modelo, veiculo_placa, veiculo_cor, veiculo_ano,
+               avaliacao_media, total_corridas, COALESCE(nivel, 'bronze') AS nivel,
+               CASE WHEN veiculo_foto_status = 'aprovada' THEN veiculo_foto_url ELSE NULL END AS veiculo_foto_url
+        FROM motoristas
+        WHERE id::text = ${String(pedido.motorista_id)}::text
+        LIMIT 1;
+      `;
+      if (!rows.length) return res.status(404).json({ erro: 'Motorista não encontrado.' });
+
+      const m = rows[0];
+      const primeiroNome = String(m.nome || 'Motorista').trim().split(/\s+/);
+      const nomeExibicao = primeiroNome.length > 1
+        ? `${primeiroNome[0]} ${primeiroNome[primeiroNome.length - 1].charAt(0)}.`
+        : primeiroNome[0];
+
+      return res.json({
+        pedidoId: pedido.id,
+        nome: nomeExibicao,
+        foto_motorista: m.foto_perfil_url || null,
+        foto_veiculo: m.veiculo_foto_url || null,
+        placa: m.veiculo_placa || '',
+        modelo: m.veiculo_modelo || '',
+        cor: m.veiculo_cor || '',
+        ano: m.veiculo_ano || '',
+        avaliacao: m.avaliacao_media !== null ? Number(m.avaliacao_media) : null,
+        total_corridas: Number(m.total_corridas || 0),
+        nivel: m.nivel
+      });
+    } catch (err) {
+      console.error('Erro ao carregar dados de segurança do motorista:', err.message);
+      return res.status(500).json({ erro: 'Não foi possível carregar os dados do motorista.' });
+    }
+  });
+
   // Motorista da corrida avisa que chegou (ou volta para "a caminho")
   router.put('/:id/status', autenticarToken, async (req, res) => {
     try {

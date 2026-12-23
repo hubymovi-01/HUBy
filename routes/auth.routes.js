@@ -8,6 +8,7 @@ import { autenticarToken } from './pedidos.routes.js';
 import { registrarIndicacaoNoCadastro } from './indicacoes.routes.js';
 import { verificarDocumentosMotoristaIA, salvarResultadoVerificacao } from '../services/verificacao-motorista.js';
 import { enviarEmail, emailConfigurado } from '../services/email.service.js';
+import { verificarFotoVeiculoIA } from '../services/verificacao-veiculo.js';
 const router = express.Router();
 
 const MSG_CREDENCIAIS = 'Credenciais inválidas.';
@@ -409,7 +410,7 @@ async function handlerCadastro(req, res) {
       cnh, cnh_numero, cnh_validade, crlv_validade,
       categoria, categoria_veiculo,
       veiculo_modelo, veiculo_placa, veiculo_cor, veiculo_ano,
-      doc_cnh_url, doc_crlv_url
+      doc_cnh_url, doc_crlv_url, foto_veiculo_url, veiculo_foto_url
     } = req.body || {};
 
     if (aceitouTermos !== true) {
@@ -478,21 +479,35 @@ async function handlerCadastro(req, res) {
       const corLimpa = veiculo_cor ? String(veiculo_cor).trim().slice(0, 30) : 'Não informada';
       const catFinal = String(categoria || categoria_veiculo || 'carro').slice(0, 30);
       const idMotorista = novoId('mot');
-      // Análise automática da CNH e do CRLV pela IA
-      const analiseIA = await verificarDocumentosMotoristaIA({
-        nome: nomeLimpo,
-        cpf: cpfLimpo,
-        cnhNumero: auditoria.cnhLimpa,
-        categoria: catFinal,
-        placa: auditoria.placaLimpa,
-        fotoCnh: doc_cnh_url,
-        fotoCrlv: doc_crlv_url
-      });
+
+      // Foto do veículo (com a placa visível): o passageiro vê quando a corrida é aceita
+      const fotoVeiculo = foto_veiculo_url || veiculo_foto_url;
+      if (!validarFoto(fotoVeiculo)) {
+        return res.status(400).json({ erro: 'Envie uma foto do veículo de frente, com a placa visível (moto: de trás).' });
+      }
+
+      // Análise automática da CNH, do CRLV e da foto do veículo pela IA (ao mesmo tempo)
+      const [analiseIA, analiseFoto] = await Promise.all([
+        verificarDocumentosMotoristaIA({
+          nome: nomeLimpo,
+          cpf: cpfLimpo,
+          cnhNumero: auditoria.cnhLimpa,
+          categoria: catFinal,
+          placa: auditoria.placaLimpa,
+          fotoCnh: doc_cnh_url,
+          fotoCrlv: doc_crlv_url
+        }),
+        verificarFotoVeiculoIA({ foto: fotoVeiculo, placa: auditoria.placaLimpa, categoria: catFinal })
+      ]);
 
       // Documento com problema: nada é salvo, o motorista corrige e envia de novo
       if (analiseIA.decisao === 'recusado') {
         return res.status(400).json({ erro: analiseIA.mensagem, motivos: analiseIA.motivos });
       }
+      if (analiseFoto.decisao === 'recusada') {
+        return res.status(400).json({ erro: analiseFoto.mensagem });
+      }
+      const fotoAprovada = analiseFoto.decisao === 'aprovada';
 
       const statusInicial = (APROVACAO_AUTOMATICA || analiseIA.decisao === 'aprovado') ? 'aprovado' : 'pendente';
 
@@ -516,7 +531,8 @@ async function handlerCadastro(req, res) {
             categoria, veiculo_modelo, veiculo_placa, veiculo_cor, veiculo_ano,
             saldo_carteira, status_aprovacao, docs_validados_auto, avaliacao_media, total_corridas,
             status_online,
-            doc_cnh_url, doc_crlv_url, termos_aceitos_em, versao_termos, telefone_verificado, indicado_por_codigo
+            doc_cnh_url, doc_crlv_url, termos_aceitos_em, versao_termos, telefone_verificado, indicado_por_codigo,
+            veiculo_foto_url, veiculo_foto_pendente_url, veiculo_foto_status, veiculo_foto_em
           ) VALUES (
             ${idMotorista}, ${idMotorista}, ${nomeLimpo}, ${emailLimpo}, ${telLimpo}, ${cpfLimpo},
             ${dataNascSql}, ${senhaHash},
@@ -524,7 +540,8 @@ async function handlerCadastro(req, res) {
             ${catFinal}, ${auditoria.modeloLimpo}, ${auditoria.placaLimpa}, ${corLimpa}, ${auditoria.anoLimpo},
             0.00, ${statusInicial}, TRUE, 5.00, 0,
             FALSE,
-            ${doc_cnh_url}, ${doc_crlv_url}, CURRENT_TIMESTAMP, ${versaoFinalTermos}, ${telVerificado}, ${codigoConviteLimpo}
+            ${doc_cnh_url}, ${doc_crlv_url}, CURRENT_TIMESTAMP, ${versaoFinalTermos}, ${telVerificado}, ${codigoConviteLimpo},
+            ${fotoAprovada ? fotoVeiculo : null}, ${fotoAprovada ? null : fotoVeiculo}, ${fotoAprovada ? 'aprovada' : 'pendente'}, CURRENT_TIMESTAMP
           )
           RETURNING id, nome, email, telefone, veiculo_modelo, veiculo_placa, veiculo_cor, veiculo_ano, categoria, status_aprovacao;
         `;
@@ -715,7 +732,9 @@ router.get('/perfil', autenticarToken, async (req, res) => {
     const dados = ehMotorista
       ? await sql`
           SELECT id, nome, email, telefone, veiculo_modelo, veiculo_placa, veiculo_cor, veiculo_ano,
-                 foto_perfil_url AS foto_url, status_aprovacao
+                 foto_perfil_url AS foto_url, status_aprovacao,
+                 (veiculo_foto_url IS NOT NULL) AS tem_foto_veiculo,
+                 COALESCE(veiculo_foto_status, 'sem_foto') AS veiculo_foto_status, veiculo_foto_motivo
           FROM motoristas
           WHERE id::text = ${idToken}::text OR usuario_id::text = ${idToken}::text
           LIMIT 1;
@@ -807,6 +826,74 @@ router.put('/perfil', autenticarToken, async (req, res) => {
     res.status(500).json({ erro: 'Erro ao salvar alterações.' });
   }
 });
+// ============================================================================
+// FOTO DO VEÍCULO (motoristas já cadastrados enviam ou trocam a foto)
+// A foto nova só aparece para o passageiro depois de conferida (placa igual à do CRLV).
+// A placa e o modelo continuam sem poder ser trocados pelo app.
+// ============================================================================
+const tentativasFotoVeiculo = new Map();
+
+router.put('/motorista/foto-veiculo', autenticarToken, async (req, res) => {
+  try {
+    if (extrairRoleLimpa(req.usuario) !== 'motorista') {
+      return res.status(403).json({ erro: 'Acesso restrito a motoristas parceiros.' });
+    }
+    const idToken = String(req.usuario.motoristaId || req.usuario.id);
+
+    // No máximo 6 envios por hora por motorista (cada envio usa a IA)
+    const agora = Date.now();
+    const reg = tentativasFotoVeiculo.get(idToken);
+    if (!reg || agora - reg.inicio > 60 * 60 * 1000) {
+      tentativasFotoVeiculo.set(idToken, { inicio: agora, qtd: 1 });
+    } else if (reg.qtd >= 6) {
+      return res.status(429).json({ erro: 'Muitas fotos enviadas. Tente de novo daqui a uma hora.' });
+    } else {
+      reg.qtd += 1;
+    }
+    if (tentativasFotoVeiculo.size > 5000) tentativasFotoVeiculo.clear();
+
+    const foto = req.body?.foto_veiculo_url || req.body?.foto;
+    if (!validarFoto(foto)) {
+      return res.status(400).json({ erro: 'Foto inválida ou muito grande. Tire a foto pela câmera, com a placa visível.' });
+    }
+
+    const [mot] = await sql`
+      SELECT id, veiculo_placa, categoria
+      FROM motoristas
+      WHERE (id::text = ${idToken} OR usuario_id::text = ${idToken}) AND excluido_em IS NULL
+      LIMIT 1;
+    `;
+    if (!mot) return res.status(404).json({ erro: 'Motorista não encontrado.' });
+
+    const analise = await verificarFotoVeiculoIA({ foto, placa: mot.veiculo_placa, categoria: mot.categoria });
+
+    if (analise.decisao === 'recusada') {
+      return res.status(400).json({ erro: analise.mensagem });
+    }
+
+    if (analise.decisao === 'aprovada') {
+      await sql`
+        UPDATE motoristas
+        SET veiculo_foto_url = ${foto}, veiculo_foto_pendente_url = NULL,
+            veiculo_foto_status = 'aprovada', veiculo_foto_motivo = NULL, veiculo_foto_em = CURRENT_TIMESTAMP
+        WHERE id = ${mot.id};
+      `;
+      return res.json({ sucesso: true, status: 'aprovada', mensagem: analise.mensagem });
+    }
+
+    // IA indisponível: fica pendente (a foto antiga, se houver, continua valendo)
+    await sql`
+      UPDATE motoristas
+      SET veiculo_foto_pendente_url = ${foto}, veiculo_foto_status = 'pendente', veiculo_foto_motivo = NULL
+      WHERE id = ${mot.id};
+    `;
+    return res.json({ sucesso: true, status: 'pendente', mensagem: analise.mensagem });
+  } catch (err) {
+    console.error('Erro ao salvar foto do veículo:', err);
+    return res.status(500).json({ erro: 'Não foi possível salvar a foto agora. Tente novamente.' });
+  }
+});
+
 // ============================================================================
 // ESQUECI MINHA SENHA (código de 6 dígitos por e-mail, válido por 15 minutos)
 // A resposta é sempre a mesma, exista ou não a conta (ninguém descobre quais e-mails têm cadastro).
@@ -1114,6 +1201,7 @@ router.post('/excluir-conta', autenticarToken, async (req, res) => {
             senha_hash = NULL, cnh_numero = NULL,
             doc_cnh_url = NULL, doc_crlv_url = NULL, foto_perfil_url = NULL,
             ultima_selfie_url = NULL, chave_pix_padrao = NULL, veiculo_placa = NULL,
+            veiculo_foto_url = NULL, veiculo_foto_pendente_url = NULL,
             destino_casa_lat = NULL, destino_casa_lng = NULL, destino_casa_ativo = FALSE,
             status_online = FALSE, status_aprovacao = 'excluido',
             excluido_em = CURRENT_TIMESTAMP

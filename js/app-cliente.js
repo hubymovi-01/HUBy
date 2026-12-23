@@ -1234,12 +1234,12 @@ function renderizarMotoristaChegando(mot = {}) {
   if (!painel) return;
 
   const pedidoId = mot.id || pedidoAtivoAtual();
-  const nome = escaparHTML(mot.nome || 'Motorista Parceiro');
+  const nome = escaparHTML(nomeCurto(mot.nome) || 'Motorista Parceiro');
   const veiculo = escaparHTML(mot.veiculo || 'Veículo');
   const placa = escaparHTML(String(mot.placa || '---').toUpperCase());
-  const cor = escaparHTML(mot.cor || '--');
+  const cor = escaparHTML(mot.cor || '');
   const foto = escaparHTML(fotoSegura(mot.foto, 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80'));
-  const nota = Number(mot.avaliacao || 5.0).toFixed(1);
+  const nota = Number(mot.avaliacao || 5.0).toFixed(1).replace('.', ',');
   const telefone = String(mot.telefone || '').replace(/[^\d+]/g, '');
 
   const aceitaDinheiro = mot.aceita_dinheiro !== false;
@@ -1247,64 +1247,83 @@ function renderizarMotoristaChegando(mot = {}) {
   const aceitaPix = mot.aceita_pix !== false;
 
   const badgesHTML = `
-    <div style="display:flex;align-items:center;gap:6px;margin-top:10px;padding:8px 10px;background:rgba(255,255,255,0.04);border-radius:10px;font-size:11px;color:#94A3B8;flex-wrap:wrap;">
+    <div style="display:flex;align-items:center;gap:6px;margin:0 14px 12px;padding:8px 10px;background:rgba(255,255,255,0.04);border-radius:10px;font-size:11px;color:#94A3B8;flex-wrap:wrap;">
       <span style="font-weight:700;color:#CBD5E1;">Formas aceitas:</span>
-      ${aceitaDinheiro ? '<span style="background:rgba(16,185,129,0.15);color:#10B981;padding:2px 8px;border-radius:6px;font-weight:700;">💵 Dinheiro</span>' : ''}
-      ${aceitaCartao ? '<span style="background:rgba(56,189,248,0.15);color:#38BDF8;padding:2px 8px;border-radius:6px;font-weight:700;">💳 Maquininha</span>' : ''}
-      ${aceitaPix ? '<span style="background:rgba(168,85,247,0.15);color:#A855F7;padding:2px 8px;border-radius:6px;font-weight:700;">📱 Pix</span>' : ''}
+      ${aceitaDinheiro ? '<span style="background:rgba(16,185,129,0.15);color:#10B981;padding:2px 8px;border-radius:6px;font-weight:700;">Dinheiro</span>' : ''}
+      ${aceitaCartao ? '<span style="background:rgba(56,189,248,0.15);color:#38BDF8;padding:2px 8px;border-radius:6px;font-weight:700;">Maquininha</span>' : ''}
+      ${aceitaPix ? '<span style="background:rgba(168,85,247,0.15);color:#C084FC;padding:2px 8px;border-radius:6px;font-weight:700;">Pix</span>' : ''}
     </div>
   `;
 
   painel.style.display = 'block';
   painel.innerHTML = `
+    <style>
+      @keyframes hubyCardSobe { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+      @keyframes hubyBrilho { from { background-position: -200px 0; } to { background-position: 400px 0; } }
+      .huby-card-motorista { animation: hubyCardSobe .55s cubic-bezier(.16,1,.3,1) both; }
+      .huby-foto-carregando { background: linear-gradient(90deg, #1A2333 0, #243149 50%, #1A2333 100%); background-size: 400px 100%; animation: hubyBrilho 1.4s linear infinite; }
+      @media (prefers-reduced-motion: reduce) { .huby-card-motorista, .huby-foto-carregando { animation: none; } }
+    </style>
+
     <div id="boxCronometroChegada" style="text-align: center; margin-bottom: 12px; background: rgba(56, 189, 248, 0.12); border: 1.5px solid rgba(56, 189, 248, 0.35); padding: 12px; border-radius: 14px;">
       <div style="color: #38BDF8; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px;" id="lblStatusTextoPassageiro">
-        🚘 Motorista a caminho!
+        Motorista a caminho!
       </div>
       <div style="color: #FFF; font-size: 18px; font-weight: 900; margin-top: 2px;" id="txtEtaRastreio">
         Localizando o motorista no mapa...
       </div>
     </div>
 
-    <div class="driver-card-accepted" style="background: rgba(18, 24, 38, 0.98); border: 1.5px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);">
-      <div class="driver-card-top" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-        <div style="display: flex; align-items: center; gap: 12px;">
-          <img src="${foto}" alt="${nome}" style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 2px solid #10B981;">
-          <div>
-            <h4 style="margin: 0; color: #FFF; font-size: 15px; font-weight: 800;">${nome}</h4>
-            <div style="color: #F59E0B; font-weight: 800; font-size: 12px; margin-top: 2px;">
-              ⭐ ${nota} <span style="color: #94A3B8; font-weight: 500;">• Motorista Parceiro</span>
-            </div>
-          </div>
-        </div>
+    <div class="driver-card-accepted huby-card-motorista" style="background: #121826; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
 
-        <div style="text-align: right;">
-          <strong style="color: #FFF; font-size: 13px; display: block;">${veiculo}</strong>
-          <small style="color: #94A3B8; font-size: 11px; display: block; margin-bottom: 3px;">Cor: ${cor}</small>
-          <div style="display: inline-block; border: 1.5px solid #FFF; border-radius: 4px; background: #FFF; color: #000; font-family: monospace; font-size: 11px; font-weight: 900; padding: 1px 6px;">
-            <span style="color:#003399;">BR</span> ${placa}
-          </div>
+      <div style="position: relative;">
+        <div id="boxFotoVeiculoPassageiro" class="huby-foto-carregando" style="width: 100%; aspect-ratio: 16 / 8; display: flex; align-items: center; justify-content: center; color: #64748B; font-size: 13px; overflow: hidden;">
+          <img id="imgFotoVeiculoPassageiro" alt="Foto do veículo" style="display: none; width: 100%; height: 100%; object-fit: cover;">
+          <span id="txtSemFotoVeiculo" style="display: none;">${veiculo}</span>
         </div>
+        <div style="position: absolute; right: 12px; bottom: -18px; background: #FFF; color: #000; border-radius: 8px; overflow: hidden; border: 2px solid #0A0F17; text-align: center; min-width: 120px; box-shadow: 0 4px 12px rgba(0,0,0,0.4);">
+          <div style="background: #1E4FA8; color: #FFF; font-size: 9px; font-weight: 800; letter-spacing: 1px; padding: 2px 0;">BRASIL</div>
+          <div id="txtPlacaPassageiro" style="font-family: monospace; font-weight: 900; font-size: 20px; letter-spacing: 2px; padding: 2px 10px;">${placa}</div>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; padding: 16px 14px 12px;">
+        <img id="imgFotoMotoristaPassageiro" src="${foto}" alt="Foto do motorista" style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 2px solid #10B981; flex-shrink: 0;">
+        <div style="flex: 1; min-width: 0;">
+          <h4 id="txtNomeMotoristaPassageiro" style="margin: 0; color: #FFF; font-size: 16px; font-weight: 800;">${nome}</h4>
+          <div style="font-size: 12px; color: #CBD5E1; margin-top: 3px;">
+            <span style="color: #F59E0B; font-weight: 800;">★ <span id="txtNotaMotoristaPassageiro">${nota}</span></span>
+            <span id="txtExtrasMotoristaPassageiro" style="color: #94A3B8;"></span>
+          </div>
+          <div id="txtVeiculoPassageiro" style="font-size: 12px; color: #94A3B8; margin-top: 2px;">${veiculo}${cor ? ` · ${cor}` : ''}</div>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 10px; margin: 0 14px 12px; padding: 10px 12px; background: rgba(16, 185, 129, 0.1); border-radius: 12px; font-size: 12px; color: #CBD5E1; line-height: 1.4;">
+        <span style="color: #10B981; font-size: 16px;">✔</span>
+        <span>Confira a <b style="color:#FFF;">placa</b>, o <b style="color:#FFF;">carro</b> e o <b style="color:#FFF;">motorista</b> antes de entrar. Se algo não bater, não embarque e use o SOS.</span>
       </div>
 
       ${badgesHTML}
 
-      <div class="driver-card-actions" style="display: grid; grid-template-columns: ${telefone ? '1fr 1.5fr' : '1fr'}; gap: 8px; margin-top: 10px;">
-        ${telefone ? `
-          <a href="tel:${telefone}" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #FFF; font-weight: 800; padding: 10px; border-radius: 10px; text-decoration: none; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 5px;">
-            📞 Ligar
-          </a>
-        ` : ''}
-        <button type="button" id="btnAbrirChatClienteCard" 
-          style="background: rgba(56,189,248,0.18); border: 1px solid #38BDF8; color: #38BDF8; font-weight: 800; padding: 10px; border-radius: 10px; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;">
-          💬 Mensagem
+      <div style="padding: 0 14px 14px;">
+        <div class="driver-card-actions" style="display: grid; grid-template-columns: ${telefone ? '1fr 1.5fr' : '1fr'}; gap: 8px;">
+          ${telefone ? `
+            <a href="tel:${telefone}" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #FFF; font-weight: 800; padding: 10px; border-radius: 10px; text-decoration: none; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 5px;">
+              Ligar
+            </a>
+          ` : ''}
+          <button type="button" id="btnAbrirChatClienteCard"
+            style="background: rgba(56,189,248,0.18); border: 1px solid #38BDF8; color: #38BDF8; font-weight: 800; padding: 10px; border-radius: 10px; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;">
+            Mensagem
+          </button>
+        </div>
+
+        <button type="button" id="btnCancelarCorridaPassageiro"
+          style="margin-top: 10px; width: 100%; background: transparent; border: 1px solid rgba(239, 68, 68, 0.35); color: #F87171; font-weight: 800; padding: 9px; border-radius: 10px; font-size: 12px; cursor: pointer;">
+          Cancelar corrida
         </button>
       </div>
-
-      <button type="button" id="btnCancelarCorridaPassageiro"
-        style="margin-top: 10px; width: 100%; background: transparent; border: 1px solid rgba(239, 68, 68, 0.35); color: #F87171; font-weight: 800; padding: 9px; border-radius: 10px; font-size: 12px; cursor: pointer;">
-        Cancelar corrida
-      </button>
     </div>
   `;
 
@@ -1319,6 +1338,81 @@ function renderizarMotoristaChegando(mot = {}) {
   }
 
   configurarChatCliente(pedidoId);
+  carregarDadosSegurancaMotorista(pedidoId);
+}
+
+// "Carlos Mendes da Silva" -> "Carlos S." (o passageiro não vê o nome completo)
+function nomeCurto(nomeCompleto) {
+  const partes = String(nomeCompleto || '').trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return '';
+  if (partes.length === 1) return partes[0];
+  return `${partes[0]} ${partes[partes.length - 1].charAt(0).toUpperCase()}.`;
+}
+
+// Busca no servidor a foto do carro, a placa e os dados conferidos do motorista.
+// Tudo entra na tela como texto ou como imagem validada (nada vira HTML).
+async function carregarDadosSegurancaMotorista(pedidoId, tentativa = 1) {
+  if (!pedidoId) return;
+  const tokenAtual = localStorage.getItem('huby_token');
+  const boxFoto = document.getElementById('boxFotoVeiculoPassageiro');
+  const semFoto = () => {
+    if (!boxFoto) return;
+    boxFoto.classList.remove('huby-foto-carregando');
+    boxFoto.style.background = '#1A2333';
+    const txt = document.getElementById('txtSemFotoVeiculo');
+    if (txt) txt.style.display = 'block';
+  };
+
+  try {
+    const res = await fetch(`${API_URL}/api/pedidos/${encodeURIComponent(pedidoId)}/motorista-seguranca`, {
+      cache: 'no-store',
+      headers: tokenAtual ? { Authorization: `Bearer ${tokenAtual}` } : {}
+    });
+    if (!res.ok) {
+      if (res.status >= 500 && tentativa < 3) {
+        setTimeout(() => carregarDadosSegurancaMotorista(pedidoId, tentativa + 1), 2500);
+      } else {
+        semFoto();
+      }
+      return;
+    }
+    const d = await res.json();
+    if (pedidoAtivoAtual() && String(d.pedidoId) !== String(pedidoAtivoAtual())) return;
+
+    const setTexto = (id, valor) => {
+      const el = document.getElementById(id);
+      if (el && valor) el.textContent = String(valor);
+    };
+    setTexto('txtNomeMotoristaPassageiro', d.nome);
+    setTexto('txtPlacaPassageiro', String(d.placa || '').toUpperCase());
+    if (d.avaliacao !== null && d.avaliacao !== undefined) {
+      setTexto('txtNotaMotoristaPassageiro', Number(d.avaliacao).toFixed(1).replace('.', ','));
+    }
+    const nivel = { ouro: 'Ouro', prata: 'Prata', bronze: 'Bronze' }[String(d.nivel || '').toLowerCase()] || '';
+    const extras = [d.total_corridas ? `${d.total_corridas} corridas` : '', nivel].filter(Boolean).join(' · ');
+    setTexto('txtExtrasMotoristaPassageiro', extras ? ` · ${extras}` : '');
+    setTexto('txtVeiculoPassageiro', [d.modelo, d.cor].filter(Boolean).join(' · '));
+
+    const fotoMot = fotoSegura(d.foto_motorista, '');
+    if (fotoMot) document.getElementById('imgFotoMotoristaPassageiro')?.setAttribute('src', fotoMot);
+
+    const fotoCarro = fotoSegura(d.foto_veiculo, '');
+    const img = document.getElementById('imgFotoVeiculoPassageiro');
+    if (fotoCarro && img && boxFoto) {
+      img.onload = () => {
+        boxFoto.classList.remove('huby-foto-carregando');
+        img.style.display = 'block';
+      };
+      img.onerror = semFoto;
+      img.setAttribute('src', fotoCarro);
+    } else {
+      setTexto('txtSemFotoVeiculo', [d.modelo, d.cor].filter(Boolean).join(' · ') || 'Veículo');
+      semFoto();
+    }
+  } catch (e) {
+    if (tentativa < 3) setTimeout(() => carregarDadosSegurancaMotorista(pedidoId, tentativa + 1), 2500);
+    else semFoto();
+  }
 }
 
 function atualizarParaViagemEmAndamento() {
