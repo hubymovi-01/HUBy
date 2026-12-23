@@ -58,9 +58,25 @@ function desenhar({ classe, titulo, texto, rotuloBotao, botaoSecundario }) {
   p.textContent = texto;
   caixa.appendChild(p);
 
-  if (rotuloBotao) {
-    // O botão é um <label> com o campo de foto dentro (igual ao cadastro).
-    // Assim a câmera abre também dentro do app (Expo / WebView).
+  if (rotuloBotao && dentroDoAppNativo()) {
+    // Dentro do app (Expo): quem abre a câmera é o próprio app do celular
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.id = 'btnEnviarFotoVeiculo';
+    botao.className = `fv-botao${botaoSecundario ? ' fv-secundario' : ''}`;
+
+    const rotulo = document.createElement('span');
+    rotulo.className = 'fv-rotulo';
+    rotulo.textContent = rotuloBotao;
+    botao.appendChild(rotulo);
+
+    botao.addEventListener('click', () => {
+      if (enviando) return;
+      window.ReactNativeWebView.postMessage(JSON.stringify({ tipo: 'ABRIR_CAMERA_VEICULO' }));
+    });
+    caixa.appendChild(botao);
+  } else if (rotuloBotao) {
+    // No navegador: o botão é um <label> com o campo de foto dentro (igual ao cadastro)
     const botao = document.createElement('label');
     botao.id = 'btnEnviarFotoVeiculo';
     botao.className = `fv-botao${botaoSecundario ? ' fv-secundario' : ''}`;
@@ -154,15 +170,21 @@ async function carregarStatus(avisarSeFaltar = false) {
   } catch (e) {}
 }
 
-// Reduz a foto (no máximo 1100 px) e devolve em JPEG
+// Está rodando dentro do app HUBy (Expo / WebView)?
+function dentroDoAppNativo() {
+  return Boolean(window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function');
+}
+
+// Reduz a foto (no máximo 1100 px) e devolve em JPEG.
+// Aceita um arquivo (navegador) ou uma foto já em texto "data:image/..." (vinda do app).
 function comprimirFoto(arquivo) {
   return new Promise((resolve, reject) => {
-    if (!arquivo || !String(arquivo.type || '').startsWith('image/')) {
+    const ehTextoDeImagem = typeof arquivo === 'string' && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(arquivo);
+    if (!ehTextoDeImagem && (!arquivo || !String(arquivo.type || '').startsWith('image/'))) {
       reject(new Error('Escolha uma foto (imagem).'));
       return;
     }
-    const leitor = new FileReader();
-    leitor.onload = (ev) => {
+    const desenhar = (fonte) => {
       const img = new Image();
       img.onload = () => {
         const MAX = 1100;
@@ -177,8 +199,14 @@ function comprimirFoto(arquivo) {
         resolve(canvas.toDataURL('image/jpeg', 0.8));
       };
       img.onerror = () => reject(new Error('Não foi possível ler esta foto. Tente outra.'));
-      img.src = ev.target.result;
+      img.src = fonte;
     };
+    if (ehTextoDeImagem) {
+      desenhar(arquivo);
+      return;
+    }
+    const leitor = new FileReader();
+    leitor.onload = (ev) => desenhar(ev.target.result);
     leitor.onerror = () => reject(new Error('Não foi possível ler esta foto. Tente outra.'));
     leitor.readAsDataURL(arquivo);
   });
@@ -228,6 +256,11 @@ async function enviarFoto(arquivo) {
 
 function iniciar() {
   injetarEstilos();
+
+  // Foto tirada pela câmera do app (Expo) chega aqui
+  window.__receberFotoVeiculoNativaHUBy = (fotoDataUrl) => {
+    if (typeof fotoDataUrl === 'string') enviarFoto(fotoDataUrl);
+  };
 
   carregarStatus(true);
 
