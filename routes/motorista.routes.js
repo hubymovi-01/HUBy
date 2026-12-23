@@ -4,6 +4,7 @@ import { sql } from '../db.js';
 import { autenticarToken } from './pedidos.routes.js';
 import { lerTarifasDoBanco } from './admin.routes.js';
 import { avisarAdmins } from '../services/salas-socket.js';
+import { verificarSelfieMotoristaIA } from '../services/verificacao-selfie.js';
 
 const router = express.Router();
 
@@ -36,6 +37,7 @@ async function garantirColunasSuporte() {
         criado_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `;
+    await sql`ALTER TABLE verificacoes_selfie_motorista ADD COLUMN IF NOT EXISTS resultado TEXT;`;
   } catch (e) {
     console.warn('Aviso ao sincronizar colunas de suporte do motorista:', e.message);
   }
@@ -146,7 +148,33 @@ router.get('/zonas-risco', autenticarToken, async (req, res) => {
 
 // ============================================================================
 // 0. SELFIE AO FICAR ONLINE
+// A IA confere se é um rosto real e se é a mesma pessoa da foto do cadastro.
+// Foto de mão, objeto, outra pessoa ou de outra tela é RECUSADA.
 // ============================================================================
+const tentativasSelfie = new Map(); // motoristaId -> horários das últimas tentativas
+const MAX_TENTATIVAS_SELFIE = 6;
+const JANELA_TENTATIVAS_MS = 10 * 60 * 1000;
+
+function podeTentarSelfie(motId) {
+  const agora = Date.now();
+  const lista = (tentativasSelfie.get(motId) || []).filter((t) => agora - t < JANELA_TENTATIVAS_MS);
+  if (lista.length >= MAX_TENTATIVAS_SELFIE) {
+    tentativasSelfie.set(motId, lista);
+    return false;
+  }
+  lista.push(agora);
+  tentativasSelfie.set(motId, lista);
+  return true;
+}
+
+// Limpa a memória de tentativas antigas de vez em quando
+setInterval(() => {
+  const agora = Date.now();
+  for (const [id, lista] of tentativasSelfie) {
+    if (!lista.some((t) => agora - t < JANELA_TENTATIVAS_MS)) tentativasSelfie.delete(id);
+  }
+}, 30 * 60 * 1000).unref();
+
 router.post('/verificar-selfie', ...doMotorista, async (req, res) => {
   try {
     const selfie = String(req.body?.selfie_base64 || '').trim();
@@ -155,6 +183,29 @@ router.post('/verificar-selfie', ...doMotorista, async (req, res) => {
     }
 
     const motId = String(req.motorista.id);
+    if (!podeTentarSelfie(motId)) {
+      return res.status(429).json({ erro: 'Muitas tentativas seguidas. Aguarde 10 minutos e tente de novo.' });
+    }
+
+    // Foto de referência: a foto de perfil do cadastro (só se for uma imagem guardada no próprio HUBy)
+    const fotoPerfil = String(req.motorista.foto_perfil_url || '');
+    const referencia = ehImagemBase64(fotoPerfil, MAX_FOTO_CHARS * 2) ? fotoPerfil : null;
+
+    const resultado = await verificarSelfieMotoristaIA({ selfie, referencia });
+    const ip = String(req.ip || '').slice(0, 50);
+
+    if (resultado.decisao === 'recusada') {
+      // A foto recusada NÃO é guardada (dado biométrico); fica só o registro da tentativa
+      await sql`
+        INSERT INTO verificacoes_selfie_motorista (motorista_id, selfie_url, ip_origem, resultado)
+        VALUES (${motId}, 'nao_guardada', ${ip}, 'recusada');
+      `;
+      return res.status(422).json({ erro: resultado.mensagem, selfieRecusada: true });
+    }
+
+    const rotulo = resultado.decisao === 'revisar'
+      ? 'revisar'
+      : (resultado.comparou ? 'aprovada' : 'aprovada_sem_referencia');
 
     await sql`
       UPDATE motoristas
@@ -162,11 +213,23 @@ router.post('/verificar-selfie', ...doMotorista, async (req, res) => {
       WHERE id = ${motId};
     `;
     await sql`
-      INSERT INTO verificacoes_selfie_motorista (motorista_id, selfie_url, ip_origem)
-      VALUES (${motId}, ${selfie}, ${String(req.ip || '').slice(0, 50)});
+      INSERT INTO verificacoes_selfie_motorista (motorista_id, selfie_url, ip_origem, resultado)
+      VALUES (${motId}, ${selfie}, ${ip}, ${rotulo});
     `;
 
-    return res.status(201).json({ sucesso: true, verificadoEm: new Date().toISOString() });
+    // IA fora do ar ou motorista sem foto de cadastro: libera, mas a equipe confere depois
+    if (rotulo !== 'aprovada') {
+      try {
+        const io = req.io || req.app.get('io');
+        avisarAdmins(io, 'selfie_para_revisar', {
+          motorista_id: motId,
+          motorista_nome: req.motorista.nome || '',
+          motivo: rotulo === 'revisar' ? 'IA indisponível no momento' : 'Motorista sem foto de perfil para comparar'
+        });
+      } catch (e) {}
+    }
+
+    return res.status(201).json({ sucesso: true, verificadoEm: new Date().toISOString(), resultado: rotulo });
   } catch (err) {
     console.error('Erro ao registrar selfie:', err);
     return res.status(500).json({ erro: 'Falha ao validar selfie no servidor.' });
@@ -531,6 +594,6 @@ router.post('/saque', ...doMotorista, async (req, res) => {
     console.error('Erro ao processar saque:', err);
     if (!res.headersSent) res.status(500).json({ erro: 'Falha ao processar saque.' });
   }
-});
+}); 
 
 export default router;
