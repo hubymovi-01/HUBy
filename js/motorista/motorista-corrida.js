@@ -14,6 +14,8 @@ let processandoPagamento = false;
 let aceitandoAgora = false;
 let intervalPollingPixMotorista = null;
 let sincronizandoFilaOffline = false;
+let intervalEsperaEmbarque = null;
+let timerTelaConcluida = null;
 
 const CHAVE_FILA_OFFLINE = 'huby_offline_queue_mot_v1';
 const MAX_ITENS_FILA = 20;
@@ -46,6 +48,49 @@ function textoDistDur(dados) {
   partes.push(Number.isFinite(dist) && dist > 0 ? `📏 ${dist.toFixed(1)} km` : '📏 -- km');
   partes.push(Number.isFinite(dur) && dur > 0 ? `⏱️ ~${dur} min` : '⏱️ -- min');
   return escaparHTML(partes.join(' • '));
+}
+
+function textoDistDurLimpo(dados) {
+  const dist = Number.parseFloat(dados?.dist);
+  const dur = Number.parseInt(dados?.dur, 10);
+  const km = Number.isFinite(dist) && dist > 0 ? `${dist.toFixed(1).replace('.', ',')} km` : '-- km';
+  const min = Number.isFinite(dur) && dur > 0 ? `${dur} min` : '-- min';
+  return escaparHTML(`${km} · ${min}`);
+}
+
+function pararEsperaEmbarque() {
+  if (intervalEsperaEmbarque) {
+    clearInterval(intervalEsperaEmbarque);
+    intervalEsperaEmbarque = null;
+  }
+}
+
+// Botões Waze / Maps / Mensagem no visual novo
+function ferramentasCorridaHTML(coords) {
+  if (!coords) {
+    return `
+      <div class="hp-alert">📍 Localização exata indisponível. Confira o endereço ou fale com o passageiro pela mensagem.</div>
+      <div class="hp-grid2" style="grid-template-columns: 1fr;">
+        <button type="button" class="hp-btn hp-tool btn-abrir-chat-corrida"><span class="ic">💬</span>Mensagem</button>
+      </div>
+    `;
+  }
+  const [lat, lng] = coords;
+  const urlWaze = `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`;
+  const urlGoogle = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+  return `
+    <div class="hp-grid3">
+      <a class="hp-btn hp-tool" href="${urlWaze}" target="_blank" rel="noopener noreferrer"><span class="ic">🧭</span>Waze</a>
+      <a class="hp-btn hp-tool" href="${urlGoogle}" target="_blank" rel="noopener noreferrer"><span class="ic">🗺️</span>Maps</a>
+      <button type="button" class="hp-btn hp-tool btn-abrir-chat-corrida"><span class="ic">💬</span>Mensagem</button>
+    </div>
+  `;
+}
+
+function ligarBotoesChat(container) {
+  container.querySelectorAll('.btn-abrir-chat-corrida').forEach((b) => {
+    b.addEventListener('click', () => document.getElementById('btnAbrirChat')?.click());
+  });
 }
 
 function botoesNavegacaoHTML(coords, sufixo = '') {
@@ -341,37 +386,25 @@ export async function preVisualizarRotaPedido(dados) {
   const container = document.getElementById('listaChamadasPendentes');
   if (!container) return;
 
-  const { repasseFmt } = obterValoresSincronizadosPedido(dados);
+  const { repasseFmt, valorBrutoFmt } = obterValoresSincronizadosPedido(dados);
 
   container.innerHTML = `
-    <div id="modalPreviaRotaCorrida" style="background: rgba(18, 24, 38, 0.98); border: 1.5px solid var(--amber); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 30px rgba(0,0,0,0.6);">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <span style="font-size: 11px; font-weight: 800; color: var(--amber); background: rgba(245,158,11,0.15); padding: 4px 10px; border-radius: 8px;">
-          🔍 ROTA EM ANÁLISE
-        </span>
-        <div style="text-align: right;">
-          <strong style="color: var(--emerald); font-size: 22px; font-weight: 900; display: block; letter-spacing: -0.5px;">R$ ${escaparHTML(repasseFmt)}</strong>
-          <small style="color: #94A3B8; font-size: 10px; font-weight: 600;">Ganhos Limpos</small>
+    <div id="modalPreviaRotaCorrida" class="hp-card hp-rise">
+      <div class="hp-card-head">
+        <span class="hp-chip hp-chip-amber">Rota no mapa</span>
+      </div>
+      <div class="hp-price hp-display">R$ ${escaparHTML(valorBrutoFmt)}</div>
+      <div class="hp-earn">Você recebe <b>R$ ${escaparHTML(repasseFmt)}</b></div>
+      <div class="hp-route" style="cursor: default;">
+        <div class="hp-route-line"><span class="a"></span><span class="l"></span><span class="b"></span></div>
+        <div class="hp-route-txt">
+          <div><small>Embarque</small><span>${escaparHTML(dados.origem)}</span></div>
+          <div><small>Viagem de <b>${textoDistDurLimpo(dados)}</b></small><span>${escaparHTML(dados.destino)}</span></div>
         </div>
       </div>
-
-      <div style="font-size: 13px; color: #FFF; line-height: 1.4; background: rgba(255,255,255,0.03); padding: 10px; border-radius: 10px; word-break: break-word;">
-        <div style="color: #94A3B8; margin-bottom: 4px;"><strong style="color:#10B981;">A</strong> ${escaparHTML(dados.origem)}</div>
-        <div><strong style="color:#EF4444;">B</strong> ${escaparHTML(dados.destino)}</div>
-        <div style="font-size: 11px; color: #38BDF8; font-weight: 700; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.05);">
-          ${textoDistDur(dados)}
-        </div>
-      </div>
-
-      <div style="display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 4px;">
-        <button type="button" id="btnCancelarPreviaRota"
-          style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #FFF; font-weight: 800; padding: 12px; border-radius: 12px; font-size: 13px; cursor: pointer;">
-          ✕ Voltar
-        </button>
-        <button type="button" id="btnConfirmarAceiteViagem"
-          style="background: var(--emerald); border: none; color: #02261C; font-weight: 900; padding: 12px; border-radius: 12px; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
-          🚀 Aceitar Corrida
-        </button>
+      <div class="hp-actions">
+        <button type="button" id="btnCancelarPreviaRota" class="hp-btn hp-btn-icon" aria-label="Voltar para as chamadas">✕</button>
+        <button type="button" id="btnConfirmarAceiteViagem" class="hp-btn hp-accept"><span class="hp-fill"></span><span class="hp-lbl">Aceitar corrida</span></button>
       </div>
     </div>
   `;
@@ -382,7 +415,8 @@ export async function preVisualizarRotaPedido(dados) {
     const btn = e.currentTarget;
     if (btn.disabled) return;
     btn.disabled = true;
-    btn.textContent = '⏳ Confirmando...';
+    const lbl = btn.querySelector('.hp-lbl');
+    if (lbl) lbl.textContent = 'Confirmando...';
     aceitarCorrida(dados);
   });
 
@@ -461,52 +495,82 @@ async function iniciarFaseBuscarPassageiro(dados) {
   if (!container) return;
 
   const { repasseFmt } = obterValoresSincronizadosPedido(dados);
+  pararEsperaEmbarque();
 
   container.innerHTML = `
-    <div style="background: rgba(18, 24, 38, 0.98); border: 1.5px solid var(--blue); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 11px; box-shadow: 0 8px 30px rgba(0,0,0,0.6);">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <span style="font-size: 11px; font-weight: 800; color: #38BDF8; background: rgba(56,189,248,0.15); padding: 4px 10px; border-radius: 8px;">
-          🚗 A CAMINHO DO PASSAGEIRO
-        </span>
-        <strong style="color: var(--emerald); font-size: 21px; font-weight: 900; letter-spacing: -0.5px;">R$ ${escaparHTML(repasseFmt)}</strong>
-      </div>
-
-      <div style="font-size: 13px; color: #FFF; line-height: 1.4; background: rgba(255,255,255,0.03); padding: 10px; border-radius: 10px; word-break: break-word;">
-        <div style="color: #94A3B8;"><strong style="color:#10B981;">A</strong> ${escaparHTML(dados.origem)}</div>
-        <div style="font-size: 11px; color: #38BDF8; font-weight: 700; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.05);">
-          ${textoDistDur(dados)}
+    <div class="hp-sheet hp-rise" id="painelCorridaMotorista">
+      <div class="hp-ride-head">
+        <div>
+          <div class="hp-stage hp-stage-blue" id="lblEtapaCorrida">Indo buscar o passageiro</div>
+          <div class="hp-place" style="margin-top: 4px;">${escaparHTML(dados.origem)}</div>
+        </div>
+        <div style="text-align: right;">
+          <div class="hp-big hp-display">R$ ${escaparHTML(repasseFmt)}</div>
+          <small style="font-size: 11px; color: #A9B6C8;">você recebe</small>
         </div>
       </div>
 
-      ${botoesNavegacaoHTML(coordsOrigem)}
-
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-        <button type="button" id="btnChegueiLocalEmbarque"
-          style="background: rgba(56,189,248,0.18); border: 1.5px solid #38BDF8; color: #38BDF8; font-weight: 900; padding: 13px; border-radius: 12px; font-size: 13px; cursor: pointer;">
-          📍 Cheguei Aqui
-        </button>
-        <button type="button" id="btnIniciarCorridaAtiva"
-          style="background: #38BDF8; border: none; color: #000; font-weight: 900; padding: 13px; border-radius: 12px; font-size: 13px; cursor: pointer;">
-          🚀 Iniciar Viagem
-        </button>
+      <div id="blocoAteEmbarque" style="display: flex; flex-direction: column; gap: 12px;">
+        ${ferramentasCorridaHTML(coordsOrigem)}
+        <button type="button" id="btnChegueiLocalEmbarque" class="hp-btn hp-btn-primary">Cheguei ao local</button>
       </div>
 
-      <button type="button" id="btnCancelarCorridaMotoristaAtiva"
-        style="width: 100%; background: transparent; border: none; color: #94A3B8; font-weight: 800; padding: 6px; border-radius: 8px; font-size: 11px; cursor: pointer; text-decoration: underline;">
-        Cancelar Corrida
-      </button>
+      <div id="blocoEsperaEmbarque" style="display: none; flex-direction: column; gap: 10px;">
+        <div class="hp-wait">
+          <div>
+            <div class="hp-stage hp-stage-amber">No local de embarque</div>
+            <div style="font-size: 13px; color: #A9B6C8; margin-top: 2px;" id="lblAvisoChegada">Passageiro avisado que você chegou.</div>
+          </div>
+          <div style="text-align: right;">
+            <div class="hp-clock hp-display" id="lblRelogioEspera">00:00</div>
+            <small style="font-size: 11px; color: #A9B6C8;">espera grátis até 05:00</small>
+          </div>
+        </div>
+        <div class="hp-meter"><span id="barraEsperaEmbarque"></span></div>
+      </div>
+
+      <button type="button" id="btnIniciarCorridaAtiva" class="hp-btn hp-btn-soft" style="width: 100%;">Passageiro embarcou · Iniciar viagem</button>
+      <button type="button" id="btnCancelarCorridaMotoristaAtiva" class="hp-btn hp-btn-link">Cancelar corrida</button>
     </div>
   `;
+
+  ligarBotoesChat(container);
+
+  // Cronômetro de espera no local de embarque
+  const iniciarRelogioEspera = () => {
+    const blocoIda = document.getElementById('blocoAteEmbarque');
+    const blocoEspera = document.getElementById('blocoEsperaEmbarque');
+    if (blocoIda) blocoIda.style.display = 'none';
+    if (blocoEspera) blocoEspera.style.display = 'flex';
+    const etapa = document.getElementById('lblEtapaCorrida');
+    if (etapa) etapa.textContent = 'Aguardando o passageiro';
+    const btnIniciar = document.getElementById('btnIniciarCorridaAtiva');
+    if (btnIniciar) btnIniciar.className = 'hp-btn hp-btn-primary';
+
+    const inicio = Date.now();
+    const relogio = document.getElementById('lblRelogioEspera');
+    const barra = document.getElementById('barraEsperaEmbarque');
+    const atualizar = () => {
+      const seg = Math.floor((Date.now() - inicio) / 1000);
+      if (relogio) relogio.textContent = `${String(Math.floor(seg / 60)).padStart(2, '0')}:${String(seg % 60).padStart(2, '0')}`;
+      if (barra) {
+        barra.style.width = `${Math.min(100, Math.round((seg / 300) * 100))}%`;
+        barra.style.background = seg >= 300 ? '#F87171' : '#F5B544';
+      }
+    };
+    pararEsperaEmbarque();
+    atualizar();
+    intervalEsperaEmbarque = setInterval(atualizar, 1000);
+  };
 
   document.getElementById('btnChegueiLocalEmbarque')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     if (btn.disabled) return;
     btn.disabled = true;
-    btn.textContent = '⏳ Avisando...';
+    btn.textContent = 'Avisando o passageiro...';
 
     const caminho = `/api/pedidos/${encodeURIComponent(dados.id)}/status`;
     const bodyObj = { status: 'chegou_local' };
-    let avisado = false;
 
     try {
       const resp = await fetch(`${API_URL}${caminho}`, {
@@ -515,36 +579,35 @@ async function iniciarFaseBuscarPassageiro(dados) {
         body: JSON.stringify(bodyObj)
       });
       if (resp.ok) {
-        avisado = true;
         if (estado.socket) estado.socket.emit('motorista_chegou', { pedidoId: dados.id });
         notificar('📍 Passageiro avisado que você chegou ao local de embarque!', 'sucesso');
       } else {
         const json = await resp.json().catch(() => ({}));
         notificar(json.erro || 'Não foi possível avisar a chegada agora.', 'erro');
         btn.disabled = false;
-        btn.textContent = '📍 Cheguei Aqui';
+        btn.textContent = 'Cheguei ao local';
         return;
       }
     } catch (err) {
       enfileirarRequisicaoOffline(caminho, 'PUT', bodyObj, 'Chegada ao embarque');
       notificar('📡 Sinal fraco: o aviso de chegada será enviado assim que a internet voltar.', 'aviso');
+      const aviso = document.getElementById('lblAvisoChegada');
+      if (aviso) aviso.textContent = 'Aviso na fila: vai assim que o sinal voltar.';
     }
 
-    btn.textContent = avisado ? '✅ Passageiro Avisado' : '⏳ Aviso na fila';
-    btn.style.background = avisado ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.18)';
-    btn.style.borderColor = avisado ? '#10B981' : '#F59E0B';
-    btn.style.color = avisado ? '#10B981' : '#FBBF24';
+    iniciarRelogioEspera();
   });
 
   document.getElementById('btnIniciarCorridaAtiva')?.addEventListener('click', (e) => {
     const btn = e.currentTarget;
     if (btn.disabled) return;
     btn.disabled = true;
-    btn.textContent = '⏳ Iniciando...';
+    const textoAntes = btn.textContent;
+    btn.textContent = 'Iniciando...';
     confirmarEmbarqueEIrAoDestino(dados).finally(() => {
       if (document.body.contains(btn)) {
         btn.disabled = false;
-        btn.textContent = '🚀 Iniciar Viagem';
+        btn.textContent = textoAntes;
       }
     });
   });
@@ -593,38 +656,31 @@ export async function confirmarEmbarqueEIrAoDestino(dados) {
   const container = document.getElementById('listaChamadasPendentes');
   if (!container) return;
 
-  const { repasseFmt } = obterValoresSincronizadosPedido(dados);
+  const { repasseFmt, valorBrutoFmt } = obterValoresSincronizadosPedido(dados);
+  pararEsperaEmbarque();
 
   container.innerHTML = `
-    <div style="background: rgba(18, 24, 38, 0.98); border: 1.5px solid var(--emerald); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 11px; box-shadow: 0 8px 30px rgba(0,0,0,0.6);">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <span style="font-size: 11px; font-weight: 800; color: var(--emerald); background: rgba(16,185,129,0.15); padding: 4px 10px; border-radius: 8px;">
-          🚀 EM VIAGEM
-        </span>
-        <strong style="color: var(--emerald); font-size: 21px; font-weight: 900; letter-spacing: -0.5px;">R$ ${escaparHTML(repasseFmt)}</strong>
-      </div>
-
-      <div style="font-size: 13px; color: #FFF; line-height: 1.4; background: rgba(255,255,255,0.03); padding: 10px; border-radius: 10px; word-break: break-word;">
-        <div style="color: #94A3B8;"><strong style="color:#EF4444;">B</strong> ${escaparHTML(dados.destino)}</div>
-        <div style="font-size: 11px; color: #38BDF8; font-weight: 700; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.05);">
-          ${textoDistDur(dados)}
+    <div class="hp-sheet hp-rise" id="painelCorridaMotorista">
+      <div class="hp-ride-head">
+        <div style="min-width: 0;">
+          <div class="hp-stage">Em viagem</div>
+          <div class="hp-place" style="margin-top: 4px;">${escaparHTML(dados.destino)}</div>
+          <div style="font-size: 13px; color: #A9B6C8; margin-top: 2px;">${textoDistDurLimpo(dados)}</div>
+        </div>
+        <div style="text-align: right; flex-shrink: 0;">
+          <div class="hp-big hp-display">R$ ${escaparHTML(valorBrutoFmt)}</div>
+          <small style="font-size: 11px; color: #A9B6C8;">você recebe R$ ${escaparHTML(repasseFmt)}</small>
         </div>
       </div>
 
-      ${botoesNavegacaoHTML(coordsDestino, ' (Destino)')}
+      ${ferramentasCorridaHTML(coordsDestino)}
 
-      <button type="button" id="btnConcluirCorrida"
-        style="width: 100%; background: var(--emerald); border: none; color: #02261C; font-weight: 900; padding: 14px; border-radius: 12px; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
-        🏁 Cheguei ao Destino / Cobrar
-      </button>
-
-      <button type="button" id="btnCancelarCorridaMotoristaViagem"
-        style="width: 100%; background: transparent; border: none; color: #94A3B8; font-weight: 800; padding: 6px; border-radius: 8px; font-size: 11px; cursor: pointer; text-decoration: underline;">
-        Cancelar Corrida
-      </button>
+      <button type="button" id="btnConcluirCorrida" class="hp-btn hp-btn-primary">Cheguei ao destino</button>
+      <button type="button" id="btnCancelarCorridaMotoristaViagem" class="hp-btn hp-btn-link">Cancelar corrida</button>
     </div>
   `;
 
+  ligarBotoesChat(container);
   document.getElementById('btnConcluirCorrida')?.addEventListener('click', () => abrirModalOpcoesPagamento(dados));
   document.getElementById('btnCancelarCorridaMotoristaViagem')?.addEventListener('click', () => executarCancelamentoCorridaMotorista(dados));
 
@@ -730,9 +786,16 @@ export async function processarLiquidacao(pedidoId, formaPagamento) {
     if (formaPagamento === 'pix_mp') {
       exibirQrCodePixMotorista(data.pix, pedidoId);
     } else {
-      notificar(`✅ Corrida encerrada! A taxa de ${taxaDoMotorista()}% foi registrada na sua carteira.`, 'sucesso');
       if (sonsHUBy?.tocarMetaBatida) sonsHUBy.tocarMetaBatida();
-      await concluirLimpezaPosCorrida();
+      const dadosCorrida = estado.pedidoAtivo || estado.pedidoAceitoAtual || {};
+      const { repasseFmt } = obterValoresSincronizadosPedido(dadosCorrida);
+      await concluirLimpezaPosCorrida({
+        concluida: {
+          ganhoFmt: repasseFmt,
+          forma: formaPagamento === 'dinheiro' ? 'Pago em dinheiro' : 'Pago na maquininha',
+          detalhe: `A taxa de ${taxaDoMotorista()}% foi registrada na sua carteira.`
+        }
+      });
     }
   } catch (err) {
     notificar(err.message || 'Não foi possível finalizar a corrida.', 'erro');
@@ -800,7 +863,9 @@ export function exibirQrCodePixMotorista(pixBruto, pedidoIdInformado = null) {
 
     setTimeout(async () => {
       if (modalPix) modalPix.style.display = 'none';
-      await concluirLimpezaPosCorrida();
+      await concluirLimpezaPosCorrida({
+        concluida: { ganhoFmt: repasseFmt, forma: 'Pago por Pix', detalhe: 'Valor confirmado pelo banco.' }
+      });
     }, 1500);
   }
 
@@ -855,7 +920,47 @@ export function fecharModaisPagamento() {
   if (modal2) modal2.style.display = 'none';
 }
 
-export async function concluirLimpezaPosCorrida() {
+// Tela "Corrida concluída": segura o radar até o motorista tocar em "Procurar próxima corrida"
+function mostrarTelaCorridaConcluida(info) {
+  const container = document.getElementById('listaChamadasPendentes');
+  if (!container) {
+    iniciarRadarChamadas();
+    return;
+  }
+
+  estado.pedidoEmAnalise = { id: null, telaConcluida: true };
+
+  container.innerHTML = `
+    <div class="hp-sheet hp-rise">
+      <div class="hp-done">
+        <div class="hp-check"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#04261B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></div>
+        <div style="font-size: 18px; font-weight: 700;">Corrida concluída</div>
+        <div class="hp-earned hp-display">+ R$ ${escaparHTML(info.ganhoFmt || '0,00')}</div>
+        <div style="font-size: 13px; color: #A9B6C8;">${escaparHTML(info.forma || '')}</div>
+        <div style="font-size: 12px; color: #7C8BA1;">${escaparHTML(info.detalhe || '')}</div>
+      </div>
+      <button type="button" id="btnProximaCorrida" class="hp-btn hp-btn-primary">Procurar próxima corrida</button>
+    </div>
+  `;
+
+  const continuar = () => {
+    if (timerTelaConcluida) {
+      clearTimeout(timerTelaConcluida);
+      timerTelaConcluida = null;
+    }
+    if (estado.pedidoEmAnalise?.telaConcluida) estado.pedidoEmAnalise = null;
+    iniciarRadarChamadas();
+    reajustarMapa();
+  };
+
+  document.getElementById('btnProximaCorrida')?.addEventListener('click', continuar);
+  // Volta sozinho para o radar depois de 15 segundos
+  if (timerTelaConcluida) clearTimeout(timerTelaConcluida);
+  timerTelaConcluida = setTimeout(continuar, 15000);
+}
+
+export async function concluirLimpezaPosCorrida(opcoes = {}) {
+  pararEsperaEmbarque();
   fecharModaisPagamento();
   pararMonitoramentoDesvios();
   limparRotasMapa();
@@ -874,6 +979,13 @@ export async function concluirLimpezaPosCorrida() {
     await carregarGanhosHoje();
     await carregarExtratoFinanceiro();
   } catch (e) {}
+
+  if (opcoes && opcoes.concluida) {
+    mostrarTelaCorridaConcluida(opcoes.concluida);
+    reajustarMapa();
+    return;
+  }
+
   iniciarRadarChamadas();
   reajustarMapa();
 }

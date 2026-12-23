@@ -2,7 +2,7 @@
 // Segurança: todo texto vindo do passageiro (endereços, observação, cupom) é exibido como texto puro.
 import { API_URL, sonsHUBy, calcularPreco, aplicarObjetoTarifas, TAXA_PLATAFORMA_ATUAL } from '../config.js';
 import { estado } from './motorista-estado.js';
-import { preVisualizarRotaPedido } from './motorista-corrida.js';
+import { preVisualizarRotaPedido, aceitarCorrida } from './motorista-corrida.js';
 import { notificar } from '../util/alertas-huby.js';
 
 let intervalAlertaChamada = null;
@@ -13,12 +13,14 @@ let jaPediuSelfiePeloServidor = false;
 let abaRadarAtual = 'agora'; // 'agora' | 'agendados'
 let ultimosPedidosAgora = [];
 let ultimosPedidosAgendados = [];
+let intervalContadorChamadas = null;
 
 // Dados completos de cada chamada na tela (o botão guarda só o id)
 const pedidosNaTela = new Map();
 
 const VALIDADE_SELFIE_MS = 12 * 60 * 60 * 1000;
 const TEMPO_EXPIRACAO_TELA_MS = 30 * 1000;
+const CIRCUNFERENCIA_RELOGIO = 138.2; // círculo do relógio da chamada (raio 22)
 const STATUS_AINDA_DISPONIVEL = ['pendente', 'aguardando', 'buscando', 'criado', 'agendado'];
 
 const getSocketIO = () => (typeof io !== 'undefined' ? io : (window.io || null));
@@ -148,17 +150,12 @@ function aplicarEstadoVisualOnline(online) {
 
   const btn = document.getElementById('btnToggleStatusOnline');
   if (btn) {
-    if (ativo) {
-      btn.style.background = 'rgba(16, 185, 129, 0.2)';
-      btn.style.borderColor = 'var(--emerald)';
-      btn.style.color = 'var(--emerald)';
-      btn.innerHTML = '<span>🟢</span> <strong>Online</strong>';
-    } else {
-      btn.style.background = '#1F2937';
-      btn.style.borderColor = 'rgba(255,255,255,0.12)';
-      btn.style.color = '#94A3B8';
-      btn.innerHTML = '<span>⚪</span> <strong>Ficar Online</strong>';
-    }
+    btn.classList.add('hp-status');
+    btn.classList.toggle('hp-on', ativo);
+    btn.classList.toggle('hp-off', !ativo);
+    btn.innerHTML = ativo
+      ? '<span class="hp-dot hp-live"></span><strong>Online</strong>'
+      : '<span class="hp-dot hp-idle"></span><strong>Offline</strong>';
   }
 }
 
@@ -641,6 +638,9 @@ function removerChamadaCanceladaInstantaneamente(pedidoId, avisar = true) {
 export function iniciarRadarChamadas() {
   solicitarPermissaoNotificacoes();
 
+  // A tela "Corrida concluída" segura o radar; ao voltar para o radar ela deixa de valer
+  if (estado.pedidoEmAnalise?.telaConcluida) estado.pedidoEmAnalise = null;
+
   // Botão sempre igual ao status real (ex.: ao reabrir o app, o servidor diz se está online)
   aplicarEstadoVisualOnline(estado.isOnline);
 
@@ -720,20 +720,102 @@ export function pararRadarChamadas() {
     clearInterval(estado.intervalRadar);
     estado.intervalRadar = null;
   }
+  pararContadorChamadas();
   pararAlertaSonoroChamada();
 }
 
-function renderizarRadarOffline() {
-  const feedEl = document.getElementById('listaChamadasPendentes');
-  if (feedEl) {
-    feedEl.style.display = 'block';
-    estado.ultimoRenderIds = null;
-    feedEl.innerHTML = `
-      <div class="dock-empty" style="background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(10px); border-radius: 12px; padding: 14px; text-align: center; border: 1px solid rgba(255, 255, 255, 0.1);">
-        <span style="color: #94A3B8; font-weight: 800; font-size: 13px;">⚪ Fique online para receber chamadas</span>
-      </div>
-    `;
+function pararContadorChamadas() {
+  if (intervalContadorChamadas) {
+    clearInterval(intervalContadorChamadas);
+    intervalContadorChamadas = null;
   }
+}
+
+function formatarReais(valor) {
+  return `R$ ${Number(valor || 0).toFixed(2).replace('.', ',')}`;
+}
+
+// Atualiza o relógio e a barra do botão "Aceitar" de cada chamada na tela
+function atualizarContadoresChamadas() {
+  const cards = document.querySelectorAll('#listaChamadasPendentes .hp-card[data-pedido-card-id]');
+  if (!cards.length) {
+    pararContadorChamadas();
+    return;
+  }
+  const agora = Date.now();
+  let algumaExpirou = false;
+
+  cards.forEach((card) => {
+    const id = card.getAttribute('data-pedido-card-id');
+    const inicio = estado.temposPedidosTela?.[id];
+    if (!inicio) return;
+    const restanteMs = Math.max(0, TEMPO_EXPIRACAO_TELA_MS - (agora - inicio));
+    const fracao = restanteMs / TEMPO_EXPIRACAO_TELA_MS;
+    const segundos = Math.ceil(restanteMs / 1000);
+
+    const num = card.querySelector('[data-seg]');
+    if (num) num.textContent = String(segundos);
+    const arco = card.querySelector('.hp-ring-arco');
+    if (arco) {
+      arco.setAttribute('stroke-dashoffset', (CIRCUNFERENCIA_RELOGIO * (1 - fracao)).toFixed(1));
+      arco.setAttribute('stroke', segundos <= 8 ? '#F87171' : '#10B981');
+    }
+    const fill = card.querySelector('.hp-fill');
+    if (fill) fill.style.width = `${Math.round(fracao * 100)}%`;
+
+    if (restanteMs <= 0) algumaExpirou = true;
+  });
+
+  if (algumaExpirou) buscarChamadasPendentes(false);
+}
+
+function iniciarContadorChamadas() {
+  pararContadorChamadas();
+  atualizarContadoresChamadas();
+  intervalContadorChamadas = setInterval(atualizarContadoresChamadas, 1000);
+}
+
+function renderizarRadarOffline() {
+  pararContadorChamadas();
+  const feedEl = document.getElementById('listaChamadasPendentes');
+  if (!feedEl) return;
+  feedEl.style.display = 'block';
+  estado.ultimoRenderIds = null;
+
+  // Só números calculados aqui entram no HTML
+  const ganhos = Number(estado.ganhosHoje) || 0;
+  const meta = Number(estado.metaDiaria || localStorage.getItem('huby_meta_diaria')) || 200;
+  const pctMeta = meta > 0 ? Math.min(100, Math.round((ganhos / meta) * 100)) : 0;
+  const repasse = Math.max(1, Math.round(100 - taxaDoMotorista()));
+
+  feedEl.innerHTML = `
+    <div class="hp-sheet hp-rise">
+      <div>
+        <h2 class="hp-title hp-display">Você está offline</h2>
+        <p class="hp-sub">Fique online para receber chamadas perto de você.</p>
+      </div>
+      <div class="hp-stats">
+        <div class="hp-stat"><small>Hoje</small><strong>${escaparHTML(formatarReais(ganhos))}</strong></div>
+        <div class="hp-stat"><small>Meta</small><strong style="color:#10B981;">${escaparHTML(pctMeta)}%</strong></div>
+        <div class="hp-stat"><small>Você recebe</small><strong>${escaparHTML(repasse)}%</strong></div>
+      </div>
+      <button type="button" id="btnFicarOnlineDock" class="hp-btn hp-btn-primary">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#04261B" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8M6.3 7.3a8 8 0 1 0 11.4 0"></path></svg>
+        Ficar online
+      </button>
+    </div>
+  `;
+
+  feedEl.querySelector('#btnFicarOnlineDock')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      await alternarStatusOnline(true);
+    } finally {
+      if (document.body.contains(btn)) btn.disabled = false;
+    }
+  });
 }
 
 export async function buscarChamadasPendentes(tocarSomForcado = false) {
@@ -841,86 +923,84 @@ function renderizarCardPedidoMotorista(p, ehAgendado = false) {
   const dados = montarDadosPedido(p);
 
   const idAttr = escaparHTML(dados.id);
-  const idCurto = escaparHTML(dados.id.slice(-4));
-  const valorDisplay = `R$ ${escaparHTML(dados.repasse)}`;
   const rotuloCategoria = escaparHTML(String(p.sub_tipo_label || 'HUBy').slice(0, 40));
   const origem = escaparHTML(dados.origem);
   const destino = escaparHTML(dados.destino);
-  const distTxt = escaparHTML(dados.dist);
-  const durTxt = escaparHTML(dados.dur);
+  const distNum = Number.parseFloat(dados.dist);
+  const distTxt = Number.isFinite(distNum) && distNum > 0 ? `${distNum.toFixed(1).replace('.', ',')} km` : '-- km';
+  const durTxt = `${escaparHTML(dados.dur)} min`;
+  const precoTxt = escaparHTML(formatarReais(dados.preco));
+  const repasseTxt = `R$ ${escaparHTML(dados.repasse)}`;
+  const porKm = Number.isFinite(distNum) && distNum > 0 && dados.preco > 0
+    ? ` · ${escaparHTML(formatarReais(dados.preco / distNum))}/km`
+    : '';
 
   const dataAgObj = meta.agendadoPara ? new Date(meta.agendadoPara) : null;
   const dataAgValida = dataAgObj && Number.isFinite(dataAgObj.getTime()) ? dataAgObj : null;
   const agendadoDisponivelAgora = dataAgValida ? (dataAgValida.getTime() - agora <= 15 * 60 * 1000) : false;
 
-  const agendamentoHTML = dataAgValida
-    ? `<div style="background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; font-size: 11.5px; color: #FBBF24; font-weight: 800;">
-        ⏰ Agendado: ${escaparHTML(dataAgValida.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}
-        ${agendadoDisponivelAgora ? '<span style="background:#10B981;color:#02261C;padding:2px 6px;border-radius:6px;margin-left:6px;font-size:10px;">DISPONÍVEL AGORA</span>' : ''}
-      </div>`
+  const chipAgendado = dataAgValida
+    ? `<span class="hp-chip hp-chip-amber">⏰ ${escaparHTML(dataAgValida.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</span>`
     : '';
 
   const descontoTxt = meta.descontoPct > 0 ? ` (-${escaparHTML(Math.round(meta.descontoPct))}%)` : '';
   const cupomHTML = meta.cupom
-    ? `<div style="background: rgba(16, 185, 129, 0.14); border-left: 2.5px solid #10B981; padding: 5px 8px; margin-bottom: 6px; font-size: 11px; color: #34D399; font-weight: 800;">
-        🏷️ Cupom aplicado: ${escaparHTML(meta.cupom)}${descontoTxt}
-      </div>`
+    ? `<div class="hp-note hp-note-green">🏷️ Cupom aplicado: ${escaparHTML(meta.cupom)}${descontoTxt}</div>`
     : '';
-
   const obsHTML = meta.obs
-    ? `<div style="background: rgba(56, 189, 248, 0.14); border-left: 2.5px solid #38BDF8; padding: 6px 8px; margin-bottom: 6px; font-size: 11.5px; color: #BAE6FD; font-weight: 700; word-break: break-word;">
-        📝 Obs do passageiro: ${escaparHTML(meta.obs)}
-      </div>`
+    ? `<div class="hp-note hp-note-blue">📝 Obs. do passageiro: ${escaparHTML(meta.obs)}</div>`
     : '';
 
   const inicio = estado.temposPedidosTela?.[dados.id] || agora;
-  const tempoRestanteSeg = Math.max(0, (TEMPO_EXPIRACAO_TELA_MS - (agora - inicio)) / 1000).toFixed(1);
+  const fracao = Math.max(0, Math.min(1, (TEMPO_EXPIRACAO_TELA_MS - (agora - inicio)) / TEMPO_EXPIRACAO_TELA_MS));
+  const segundos = Math.ceil((fracao * TEMPO_EXPIRACAO_TELA_MS) / 1000);
+  const offset = (CIRCUNFERENCIA_RELOGIO * (1 - fracao)).toFixed(1);
+
+  const relogioHTML = ehAgendado ? '' : `
+    <div class="hp-ring" aria-label="Tempo para aceitar">
+      <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+        <circle cx="26" cy="26" r="22" stroke="#1F2A3B" stroke-width="5" fill="none"></circle>
+        <circle class="hp-ring-arco" cx="26" cy="26" r="22" stroke="${segundos <= 8 ? '#F87171' : '#10B981'}" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="${CIRCUNFERENCIA_RELOGIO}" stroke-dashoffset="${offset}"></circle>
+      </svg>
+      <b data-seg>${segundos}</b>
+    </div>`;
 
   const botaoAcaoHTML = ehAgendado
-    ? `<button type="button" class="btn-accept-scheduled" data-id="${idAttr}"
-        style="width: 100%; background: ${agendadoDisponivelAgora ? '#10B981' : '#F59E0B'}; border: none; border-radius: 10px; padding: 13px; font-weight: 900; font-size: 14px; color: #090D16; cursor: pointer; text-transform: uppercase;">
-        ${agendadoDisponivelAgora ? '🚀 Iniciar Corrida Agendada' : '📅 Aceitar Agendamento'}
+    ? `<button type="button" class="hp-btn hp-accept hp-amber btn-accept-scheduled" data-id="${idAttr}">
+        <span class="hp-lbl">${agendadoDisponivelAgora ? 'Iniciar corrida agendada' : 'Aceitar agendamento'}</span>
       </button>`
-    : `<button type="button" class="btn-accept-order" data-id="${idAttr}"
-        style="position: relative; width: 100%; background: #10B981; border: none; border-radius: 10px; padding: 14px; font-weight: 900; font-size: 15px; color: #022C22; cursor: pointer; overflow: hidden; display: flex; justify-content: center; align-items: center; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 4px 15px rgba(16,185,129,0.3);">
-        <div class="huby-progress-bar" style="position: absolute; top: 0; left: 0; bottom: 0; width: 100%; background: #059669; z-index: 1; transform-origin: left; animation-duration: ${tempoRestanteSeg}s;"></div>
-        <span style="position: relative; z-index: 2; text-shadow: 0 1px 2px rgba(255,255,255,0.3);">🚀 Aceitar Corrida</span>
+    : `<button type="button" class="hp-btn hp-accept btn-accept-order" data-id="${idAttr}">
+        <span class="hp-fill" style="width: ${Math.round(fracao * 100)}%;"></span>
+        <span class="hp-lbl">Aceitar corrida
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#04261B" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+        </span>
       </button>`;
 
   return `
-    <div class="order-card" data-pedido-card-id="${idAttr}" style="position: relative; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px); border-radius: 12px; padding: 14px; margin-bottom: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.6); border: 1px solid ${ehAgendado ? 'rgba(245, 158, 11, 0.35)' : 'rgba(255,255,255,0.08)'};">
-      <button type="button" class="btn-dispensar-pedido" data-id="${idAttr}" title="Recusar"
-        style="position: absolute; top: 10px; right: 10px; background: rgba(255,255,255,0.06); border: none; color: #94A3B8; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; cursor: pointer; z-index: 10;">
-        ✕
-      </button>
+    <div class="hp-card hp-rise order-card" data-pedido-card-id="${idAttr}">
+      <div class="hp-card-head">
+        <div class="hp-chips"><span class="hp-chip">${rotuloCategoria}</span>${chipAgendado}</div>
+        ${relogioHTML}
+      </div>
 
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; padding-right: 35px;">
-        <div>
-          <span style="background: rgba(56, 189, 248, 0.15); color: #38BDF8; font-weight: 800; font-size: 11px; padding: 4px 8px; border-radius: 6px; display: inline-block; margin-bottom: 4px;">
-            ${rotuloCategoria} #${idCurto}
-          </span>
-          <div style="font-size: 12px; color: #94A3B8; font-weight: 600;">
-            📏 ${distTxt} km • ⏱️ ${durTxt} min
-          </div>
-        </div>
-        <div style="text-align: right;">
-          <span style="font-size: 20px; font-weight: 900; color: #10B981; display: block; letter-spacing: -0.5px;">
-            ${valorDisplay}
-          </span>
-          <small style="font-size: 10px; color: #64748B; text-transform: uppercase;">Ganhos (Líquido)</small>
+      <div class="hp-price hp-display">${precoTxt}</div>
+      <div class="hp-earn">Você recebe <b>${repasseTxt}</b>${porKm}</div>
+
+      <div class="hp-route btn-ver-rota-pedido" data-id="${idAttr}" role="button" tabindex="0" aria-label="Ver a rota no mapa">
+        <div class="hp-route-line"><span class="a"></span><span class="l"></span><span class="b"></span></div>
+        <div class="hp-route-txt">
+          <div><small>Embarque</small><span>${origem}</span></div>
+          <div><small>Viagem de <b>${escaparHTML(distTxt)} · ${durTxt}</b></small><span>${destino}</span></div>
         </div>
       </div>
 
-      <div style="font-size: 13px; line-height: 1.4; color: #E2E8F0; padding-left: 10px; border-left: 2px solid rgba(255,255,255,0.1); margin-bottom: 8px; word-break: break-word;">
-        <span style="display: block; margin-bottom: 5px;"><strong style="color: #10B981;">A</strong> ${origem}</span>
-        <span style="display: block;"><strong style="color: #EF4444;">B</strong> ${destino}</span>
-      </div>
-
-      ${agendamentoHTML}
       ${cupomHTML}
       ${obsHTML}
 
-      ${botaoAcaoHTML}
+      <div class="hp-actions">
+        <button type="button" class="hp-btn hp-btn-icon btn-dispensar-pedido" data-id="${idAttr}" aria-label="Recusar chamada">✕</button>
+        ${botaoAcaoHTML}
+      </div>
     </div>
   `;
 }
@@ -965,35 +1045,75 @@ function renderizarRadar(listaForcada = null) {
   const qtdAgendados = ultimosPedidosAgendados.length;
 
   const navAbasHTML = `
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px;">
-      <button type="button" id="tabRadarAgora"
-        style="padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 900; cursor: pointer; border: 1px solid ${abaRadarAtual === 'agora' ? '#10B981' : 'rgba(255,255,255,0.1)'}; background: ${abaRadarAtual === 'agora' ? 'rgba(16,185,129,0.2)' : 'rgba(15,23,42,0.85)'}; color: ${abaRadarAtual === 'agora' ? '#10B981' : '#94A3B8'};">
-        📡 Agora (${qtdAgora})
-      </button>
-      <button type="button" id="tabRadarAgendados"
-        style="padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 900; cursor: pointer; border: 1px solid ${abaRadarAtual === 'agendados' ? '#F59E0B' : 'rgba(255,255,255,0.1)'}; background: ${abaRadarAtual === 'agendados' ? 'rgba(245,158,11,0.2)' : 'rgba(15,23,42,0.85)'}; color: ${abaRadarAtual === 'agendados' ? '#FBBF24' : '#94A3B8'};">
-        📅 Agendados (${qtdAgendados})
-      </button>
+    <div class="hp-tabs" style="margin-bottom: 10px;">
+      <button type="button" id="tabRadarAgora" class="hp-btn hp-tab ${abaRadarAtual === 'agora' ? 'hp-tab-on' : ''}">Agora (${qtdAgora})</button>
+      <button type="button" id="tabRadarAgendados" class="hp-btn hp-tab ${abaRadarAtual === 'agendados' ? 'hp-tab-on hp-tab-amber' : ''}">Agendados (${qtdAgendados})</button>
     </div>
   `;
 
   const listaExibir = abaRadarAtual === 'agendados' ? ultimosPedidosAgendados : ultimosPedidosAgora;
 
   let corpoHTML = '';
-  if (listaExibir.length === 0) {
-    const msgVazio = abaRadarAtual === 'agendados'
-      ? '📅 Nenhuma solicitação agendada no momento'
-      : '🟢 Aguardando novas chamadas...';
+  if (listaExibir.length === 0 && abaRadarAtual === 'agendados') {
     corpoHTML = `
-      <div class="dock-empty" style="background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(10px); border-radius: 12px; padding: 14px; text-align: center; border: 1px solid rgba(255, 255, 255, 0.1);">
-        <span style="color: ${abaRadarAtual === 'agendados' ? '#FBBF24' : '#10B981'}; font-weight: 800; font-size: 13px;">${msgVazio}</span>
+      <div class="hp-sheet hp-stg">
+        <p class="hp-sub" style="text-align:center; padding: 10px 0;">Nenhuma corrida agendada no momento.</p>
+      </div>
+    `;
+  } else if (listaExibir.length === 0) {
+    corpoHTML = `
+      <div class="hp-sheet hp-stg">
+        <div class="hp-sheet-head">
+          <div>
+            <h2 class="hp-title hp-display" style="font-size:18px;">Procurando corridas</h2>
+            <p class="hp-sub">Você recebe um aviso assim que aparecer uma chamada.</p>
+          </div>
+          <button type="button" id="btnFicarOfflineDock" class="hp-btn hp-btn-danger">Ficar offline</button>
+        </div>
+        <div class="hp-track"><span></span></div>
       </div>
     `;
   } else {
     corpoHTML = listaExibir.map((p) => renderizarCardPedidoMotorista(p, abaRadarAtual === 'agendados')).join('');
   }
 
-  feedEl.innerHTML = navAbasHTML + corpoHTML;
+  // As abas só aparecem quando há corrida agendada (ou quando o motorista está vendo os agendados)
+  const mostrarAbas = qtdAgendados > 0 || abaRadarAtual === 'agendados';
+  feedEl.innerHTML = (mostrarAbas ? navAbasHTML : '') + corpoHTML;
+
+  feedEl.querySelector('#btnFicarOfflineDock')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      await alternarStatusOnline(false);
+    } finally {
+      if (document.body.contains(btn)) btn.disabled = false;
+    }
+  });
+
+  // Tocar na rota mostra o caminho no mapa antes de decidir
+  feedEl.querySelectorAll('.btn-ver-rota-pedido').forEach((el) => {
+    const abrirPrevia = async () => {
+      const dadosExtraidos = extrairDadosDoBotao(el);
+      if (!dadosExtraidos) return;
+      pararAlertaSonoroChamada();
+      const disponivel = await chamadaAindaDisponivel(dadosExtraidos.id);
+      if (!disponivel) {
+        removerChamadaCanceladaInstantaneamente(dadosExtraidos.id, false);
+        notificar('Esta chamada já foi cancelada ou atendida.', 'alerta');
+        return;
+      }
+      preVisualizarRotaPedido(dadosExtraidos);
+    };
+    el.addEventListener('click', abrirPrevia);
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrirPrevia(); }
+    });
+  });
+
+  if (abaRadarAtual === 'agora' && listaExibir.length > 0) iniciarContadorChamadas();
+  else pararContadorChamadas();
 
   feedEl.querySelector('#tabRadarAgora')?.addEventListener('click', () => {
     abaRadarAtual = 'agora';
@@ -1030,6 +1150,8 @@ function renderizarRadar(listaForcada = null) {
 
       btn.disabled = true;
       pararAlertaSonoroChamada();
+      const lbl = btn.querySelector('.hp-lbl');
+      if (lbl) lbl.textContent = 'Confirmando...';
 
       const disponivel = await chamadaAindaDisponivel(dadosExtraidos.id);
       if (!disponivel) {
@@ -1038,8 +1160,10 @@ function renderizarRadar(listaForcada = null) {
         return;
       }
 
-      sonsHUBy.tocarSucessoAceite();
-      preVisualizarRotaPedido(dadosExtraidos);
+      // Aceita direto: o servidor confirma; se outro motorista pegou antes, volta ao radar
+      estado.pedidoEmAnalise = dadosExtraidos;
+      pararRadarChamadas();
+      await aceitarCorrida(dadosExtraidos);
     });
   });
 

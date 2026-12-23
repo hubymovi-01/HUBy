@@ -1,0 +1,160 @@
+/* css/motorista-pro.css - Visual novo do app do motorista (chamadas, botões e corrida) */
+
+.hp-display { font-family: 'Plus Jakarta Sans', Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+
+/* ---------- Animações ---------- */
+@keyframes hpRise { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
+@keyframes hpStg { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes hpLive { 50% { opacity: .35; transform: scale(.8); } }
+@keyframes hpBar { from { transform: translateX(-100%); } to { transform: translateX(330%); } }
+@keyframes hpShim { to { left: 120%; } }
+@keyframes hpPop { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes hpPulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.45); } 100% { box-shadow: 0 0 0 18px rgba(16,185,129,0); } }
+
+.hp-rise { animation: hpRise .55s cubic-bezier(.16,1,.3,1) both; }
+.hp-stg { animation: hpStg .45s cubic-bezier(.16,1,.3,1) both; }
+.hp-pop { animation: hpPop .65s cubic-bezier(.2,1.6,.4,1) both; }
+
+/* ---------- Botões ---------- */
+.hp-btn {
+  border: none; cursor: pointer; font-family: inherit;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), background .25s, border-color .25s, opacity .2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.hp-btn:active { transform: scale(.97); }
+.hp-btn:disabled { opacity: .6; cursor: wait; }
+
+.hp-btn-primary {
+  width: 100%; min-height: 58px; border-radius: 29px;
+  background: #10B981; color: #04261B; font-size: 17px; font-weight: 800;
+  box-shadow: 0 10px 26px rgba(16,185,129,.32);
+  position: relative; overflow: hidden;
+}
+.hp-btn-primary::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 70px; left: -90px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.4), transparent);
+  transform: skewX(-20deg); animation: hpShim 2.6s ease-in-out .8s infinite;
+}
+.hp-btn-soft {
+  min-height: 48px; border-radius: 15px; padding: 0 14px;
+  background: #182131; border: 1px solid #253246; color: #EEF2F7;
+  font-size: 13px; font-weight: 700;
+}
+.hp-btn-danger {
+  min-height: 44px; border-radius: 22px; padding: 0 16px;
+  background: #2A1416; border: 1px solid #5B2A2F; color: #F7A1A8;
+  font-size: 13px; font-weight: 700;
+}
+.hp-btn-link {
+  background: none; color: #A9B6C8; font-size: 13px; font-weight: 600; min-height: 40px; width: 100%;
+}
+.hp-btn-icon { width: 58px; min-width: 58px; height: 58px; border-radius: 29px; background: #182131; border: 1px solid #2C394D; color: #F7A1A8; font-size: 20px; font-weight: 800; }
+
+/* Botão de status no topo */
+#btnToggleStatusOnline.hp-status { border-radius: 24px; padding: 10px 16px; font-size: 13px; font-weight: 800; gap: 8px; }
+#btnToggleStatusOnline.hp-status.hp-on { background: rgba(16,185,129,.16) !important; border: 1px solid #10B981 !important; color: #10B981 !important; }
+#btnToggleStatusOnline.hp-status.hp-off { background: rgba(15,22,34,.94) !important; border: 1px solid #253246 !important; color: #C9D3E0 !important; }
+.hp-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.hp-dot.hp-live { background: #10B981; animation: hpLive 1.6s ease-in-out infinite; }
+.hp-dot.hp-idle { background: #5E6D82; }
+
+/* ---------- Painel de baixo: offline / procurando ---------- */
+.hp-sheet { display: flex; flex-direction: column; gap: 12px; color: #EEF2F7; }
+.hp-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hp-title { margin: 0; font-size: 20px; font-weight: 800; color: #EEF2F7; }
+.hp-sub { margin: 2px 0 0; font-size: 13px; color: #A9B6C8; line-height: 1.4; }
+.hp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hp-stat { background: #182131; border: 1px solid #253246; border-radius: 14px; padding: 9px 11px; }
+.hp-stat small { display: block; font-size: 11px; color: #A9B6C8; }
+.hp-stat strong { display: block; font-size: 17px; font-weight: 800; color: #EEF2F7; margin-top: 1px; }
+.hp-track { height: 4px; border-radius: 2px; background: #1F2A3B; overflow: hidden; }
+.hp-track > span { display: block; width: 30%; height: 100%; background: #10B981; border-radius: 2px; animation: hpBar 1.5s cubic-bezier(.65,0,.35,1) infinite; }
+
+.hp-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hp-tab { min-height: 40px; border-radius: 12px; background: #141C2A; border: 1px solid #253246; color: #A9B6C8; font-size: 12px; font-weight: 800; }
+.hp-tab.hp-tab-on { background: #14261F; border-color: #10B981; color: #10B981; }
+.hp-tab.hp-tab-on.hp-tab-amber { background: #2A1F0B; border-color: #F5B544; color: #F5C76A; }
+
+/* ---------- Cartão da chamada ---------- */
+.hp-card {
+  background: #0F1622; border: 1px solid #2C394D; border-radius: 24px; padding: 16px;
+  box-shadow: 0 18px 44px rgba(0,0,0,.55); color: #EEF2F7;
+}
+.hp-card + .hp-card { margin-top: 10px; }
+.hp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.hp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.hp-chip { border-radius: 9px; padding: 4px 9px; font-size: 12px; font-weight: 700; background: #14261F; color: #10B981; border: 1px solid #1E4A3A; }
+.hp-chip.hp-chip-amber { background: #2A1F0B; color: #F5C76A; border-color: #6B4E16; }
+.hp-chip.hp-chip-blue { background: #132235; color: #7DB8F0; border-color: #24456A; }
+
+.hp-ring { position: relative; width: 52px; height: 52px; flex-shrink: 0; }
+.hp-ring svg { transform: rotate(-90deg); display: block; }
+.hp-ring .hp-ring-arco { transition: stroke-dashoffset 1s linear, stroke .3s; }
+.hp-ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; }
+
+.hp-price { font-size: 40px; font-weight: 800; letter-spacing: -1px; line-height: 1; }
+.hp-earn { font-size: 14px; color: #C9D3E0; margin-top: 6px; }
+.hp-earn b { color: #10B981; }
+
+.hp-route { display: flex; gap: 12px; background: #141C2A; border-radius: 16px; padding: 12px 14px; margin: 12px 0; cursor: pointer; }
+.hp-route-line { display: flex; flex-direction: column; align-items: center; padding-top: 5px; }
+.hp-route-line .a { width: 10px; height: 10px; border-radius: 50%; border: 3px solid #F2F5F9; }
+.hp-route-line .l { width: 2px; flex: 1; min-height: 22px; background: #2C394D; margin: 4px 0; }
+.hp-route-line .b { width: 10px; height: 10px; border-radius: 3px; background: #10B981; }
+.hp-route-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.hp-route-txt small { display: block; font-size: 12px; color: #A9B6C8; }
+.hp-route-txt small b { color: #EEF2F7; }
+.hp-route-txt span { display: block; font-size: 14px; font-weight: 600; color: #EEF2F7; word-break: break-word; }
+
+.hp-note { border-radius: 12px; padding: 8px 10px; font-size: 12px; font-weight: 600; margin-bottom: 8px; word-break: break-word; }
+.hp-note.hp-note-blue { background: #132235; color: #BAE6FD; }
+.hp-note.hp-note-green { background: #14261F; color: #6EE7B7; }
+.hp-note.hp-note-amber { background: #2A1F0B; color: #F5C76A; }
+
+.hp-actions { display: flex; gap: 10px; }
+.hp-accept {
+  flex: 1; min-height: 58px; border-radius: 29px; background: #0E3B2C; color: #04261B;
+  font-size: 17px; font-weight: 800; position: relative; overflow: hidden;
+}
+.hp-accept .hp-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: #10B981; transition: width 1s linear; }
+.hp-accept .hp-lbl { position: relative; display: flex; align-items: center; gap: 8px; }
+.hp-accept.hp-amber { background: #F5B544; }
+.hp-accept.hp-amber .hp-fill { display: none; }
+
+/* ---------- Corrida em andamento ---------- */
+.hp-stage { font-size: 12px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: #10B981; }
+.hp-stage.hp-stage-amber { color: #F5B544; }
+.hp-stage.hp-stage-blue { color: #7DB8F0; }
+.hp-ride-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.hp-ride-head .hp-big { font-size: 26px; font-weight: 800; }
+.hp-place { font-size: 16px; font-weight: 700; color: #EEF2F7; word-break: break-word; }
+.hp-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hp-tool { min-height: 56px; border-radius: 16px; background: #182131; border: 1px solid #253246; color: #EEF2F7; font-size: 12px; font-weight: 700; flex-direction: column; gap: 3px; text-decoration: none; }
+.hp-tool .ic { font-size: 16px; line-height: 1; }
+.hp-wait { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hp-wait .hp-clock { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hp-meter { height: 6px; border-radius: 3px; background: #1F2A3B; overflow: hidden; }
+.hp-meter > span { display: block; height: 100%; width: 0; background: #F5B544; transition: width 1s linear; }
+.hp-alert { background: #2A1F0B; border: 1px solid #6B4E16; color: #F5C76A; border-radius: 12px; padding: 10px; font-size: 12px; font-weight: 600; text-align: center; }
+
+/* Corrida concluída */
+.hp-done { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.hp-check { width: 68px; height: 68px; border-radius: 50%; background: #10B981; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; animation: hpPop .65s cubic-bezier(.2,1.6,.4,1) both, hpPulse 1.6s ease-out .6s 2; }
+.hp-done .hp-earned { font-size: 32px; font-weight: 800; color: #10B981; }
+.hp-stars { display: flex; gap: 6px; justify-content: center; margin: 6px 0 10px; }
+.hp-star { width: 46px; height: 46px; border-radius: 14px; background: #182131; border: 1px solid #253246; color: #2C394D; font-size: 22px; }
+.hp-star.hp-star-on { color: #F5B544; }
+
+/* Modais de pagamento com o mesmo visual */
+#modalEscolhaPagamentoMotorista .modal-box-edit,
+#modalExibicaoPixMotorista .modal-box-edit { background: #0F1622; border: 1px solid #2C394D; border-radius: 26px; }
+#modalEscolhaPagamentoMotorista .btn-metodo-pagto { border-radius: 18px; min-height: 64px; transition: transform .18s; }
+#modalEscolhaPagamentoMotorista .btn-metodo-pagto:active { transform: scale(.97); }
+#lblValorTotalPagamentoMotorista { font-family: 'Plus Jakarta Sans', Inter, sans-serif; font-size: 34px !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-rise, .hp-stg, .hp-pop, .hp-check, .hp-dot.hp-live, .hp-track > span, .hp-btn-primary::after { animation: none !important; }
+  .hp-accept .hp-fill, .hp-ring .hp-ring-arco, .hp-meter > span { transition: none !important; }
+}
