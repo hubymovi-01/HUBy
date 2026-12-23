@@ -29,10 +29,11 @@ function injetarEstilos() {
     .fv-pendente strong { color: #38BDF8; }
     .fv-aprovada { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.35); }
     .fv-aprovada strong { color: #10B981; }
-    .fv-botao { width: 100%; border: none; border-radius: 10px; padding: 11px; font-weight: 900; font-size: 13px;
-      cursor: pointer; background: #10B981; color: #02261C; font-family: inherit; }
+    .fv-botao { display: block; box-sizing: border-box; width: 100%; text-align: center; border: none; border-radius: 10px;
+      padding: 11px; font-weight: 900; font-size: 13px; cursor: pointer; background: #10B981; color: #02261C; font-family: inherit; }
+    .fv-input { display: none; }
     .fv-botao.fv-secundario { background: rgba(255,255,255,0.07); color: #F8FAFC; border: 1px solid rgba(255,255,255,0.14); }
-    .fv-botao:disabled { opacity: 0.6; cursor: wait; }
+    .fv-botao.fv-ocupado { opacity: 0.6; pointer-events: none; }
     @keyframes fvGira { to { transform: rotate(360deg); } }
     .fv-girando { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent;
       border-radius: 50%; animation: fvGira .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
@@ -58,12 +59,29 @@ function desenhar({ classe, titulo, texto, rotuloBotao, botaoSecundario }) {
   caixa.appendChild(p);
 
   if (rotuloBotao) {
-    const botao = document.createElement('button');
-    botao.type = 'button';
+    // O botão é um <label> com o campo de foto dentro (igual ao cadastro).
+    // Assim a câmera abre também dentro do app (Expo / WebView).
+    const botao = document.createElement('label');
     botao.id = 'btnEnviarFotoVeiculo';
     botao.className = `fv-botao${botaoSecundario ? ' fv-secundario' : ''}`;
-    botao.textContent = rotuloBotao;
-    botao.addEventListener('click', () => document.getElementById('inputFotoVeiculoMotorista')?.click());
+
+    const rotulo = document.createElement('span');
+    rotulo.className = 'fv-rotulo';
+    rotulo.textContent = rotuloBotao;
+    botao.appendChild(rotulo);
+
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.setAttribute('capture', 'environment');
+    input.className = 'fv-input';
+    input.addEventListener('change', () => {
+      const arquivo = input.files && input.files[0];
+      if (arquivo) enviarFoto(arquivo);
+      input.value = '';
+    });
+    botao.appendChild(input);
+
     caixa.appendChild(botao);
   }
 
@@ -171,14 +189,14 @@ async function enviarFoto(arquivo) {
   enviando = true;
 
   const botao = document.getElementById('btnEnviarFotoVeiculo');
-  const textoOriginal = botao ? botao.textContent : '';
-  if (botao) {
-    botao.disabled = true;
-    botao.textContent = '';
+  const rotulo = botao?.querySelector('.fv-rotulo');
+  if (botao && rotulo) {
+    botao.classList.add('fv-ocupado');
+    rotulo.textContent = '';
     const gira = document.createElement('span');
     gira.className = 'fv-girando';
-    botao.appendChild(gira);
-    botao.appendChild(document.createTextNode('Conferindo a foto...'));
+    rotulo.appendChild(gira);
+    rotulo.appendChild(document.createTextNode('Conferindo a foto...'));
   }
 
   try {
@@ -204,32 +222,12 @@ async function enviarFoto(arquivo) {
     notificar(err?.message || 'Falha de conexão ao enviar a foto.', 'erro');
   } finally {
     enviando = false;
-    if (botao) {
-      botao.disabled = false;
-      botao.textContent = textoOriginal;
-    }
     carregarStatus(false);
   }
 }
 
 function iniciar() {
   injetarEstilos();
-
-  let input = document.getElementById('inputFotoVeiculoMotorista');
-  if (!input) {
-    input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.setAttribute('capture', 'environment');
-    input.id = 'inputFotoVeiculoMotorista';
-    input.style.display = 'none';
-    document.body.appendChild(input);
-  }
-  input.addEventListener('change', () => {
-    const arquivo = input.files && input.files[0];
-    input.value = '';
-    if (arquivo) enviarFoto(arquivo);
-  });
 
   carregarStatus(true);
 
