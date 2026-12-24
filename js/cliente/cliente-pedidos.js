@@ -189,8 +189,8 @@ export function atualizarBotaoChamar() {
     btn.style.setProperty('display', 'flex', 'important');
     btn.style.background = '#ef4444';
     const spanText = btn.querySelector('.btn-text');
-    if (spanText) spanText.textContent = 'Cancelar Chamada';
-    else btn.textContent = 'Cancelar Chamada';
+    if (spanText) spanText.textContent = 'Cancelar pedido';
+    else btn.textContent = 'Cancelar pedido';
     return;
   }
 
@@ -199,9 +199,9 @@ export function atualizarBotaoChamar() {
 
   const ehAgendado = Boolean(estadoRecursos?.dataAgendada);
   const labels = {
-    carro: ehAgendado ? 'Agendar HUBy Carro' : 'Confirmar HUBy Carro',
-    moto: ehAgendado ? 'Agendar HUBy Moto' : 'Confirmar HUBy Moto',
-    entrega: ehAgendado ? 'Agendar HUBy Flash' : 'Confirmar HUBy Flash'
+    carro: ehAgendado ? 'Agendar HUBy Carro' : 'Chamar HUBy Carro',
+    moto: ehAgendado ? 'Agendar HUBy Moto' : 'Chamar HUBy Moto',
+    entrega: ehAgendado ? 'Agendar HUBy Flash' : 'Chamar HUBy Flash'
   };
   const spanText = btn.querySelector('.btn-text');
   if (spanText) {
@@ -209,6 +209,13 @@ export function atualizarBotaoChamar() {
   } else {
     btn.textContent = labels[estadoCliente.categoriaSelecionada] || 'Confirmar HUBy';
   }
+}
+
+// Avisa a tela por etapas (cliente-etapas.js) que destino, parada, cupom ou preço mudaram
+function avisarResumoAtualizado() {
+  try {
+    window.dispatchEvent(new CustomEvent('huby_resumo_atualizado'));
+  } catch (e) {}
 }
 
 export function atualizarResumoValores() {
@@ -223,6 +230,7 @@ export function atualizarResumoValores() {
     if (lblPreco) lblPreco.textContent = '--';
     if (lblDistancia) lblDistancia.textContent = '-- km';
     estadoCliente.precoFinalCalculado = null;
+    avisarResumoAtualizado();
     return;
   }
 
@@ -234,6 +242,7 @@ export function atualizarResumoValores() {
   if (lblDistancia) {
     lblDistancia.textContent = preco.distanciaKm > 0 ? `${preco.distanciaKm.toFixed(1)} km` : '-- km';
   }
+  avisarResumoAtualizado();
 }
 
 // ============================================================================
@@ -348,7 +357,8 @@ export async function submeterPedido(valorConfirmado = null) {
     distancia_km: params.distanciaKm,
     duracao_min: params.duracaoMin,
     valor_esperado: valorEsperado,
-    metodo_pagamento: 'livre',
+    // Forma de pagamento escolhida pelo passageiro (Pix, dinheiro ou cartão); o motorista vê na chamada
+    metodo_pagamento: ['pix', 'dinheiro', 'cartao'].includes(estadoRecursos?.formaPagamento) ? estadoRecursos.formaPagamento : 'livre',
     cupom_codigo: cupomCodigo,
     observacao: observacaoTexto,
     agendado_para: agendadoPara,
@@ -439,6 +449,9 @@ export async function submeterPedido(valorConfirmado = null) {
       }
 
       liberarBotao();
+      try {
+        window.dispatchEvent(new CustomEvent('huby_agendamento_criado', { detail: { pedidoId: idPedido } }));
+      } catch (e) {}
       return;
     }
 
@@ -473,16 +486,16 @@ export function mostrarAguardandoMotorista() {
 
   const tit = document.getElementById('statusTitulo');
   const desc = document.getElementById('statusDescricao');
-  if (tit) tit.textContent = 'Radar Ativo: Procurando motorista...';
-  if (desc) desc.textContent = 'O seu pedido foi enviado para os parceiros próximos.';
+  if (tit) tit.textContent = 'Procurando motorista';
+  if (desc) desc.textContent = 'Avisando os motoristas mais perto de você.';
 
   if (btn) {
     btn.disabled = false;
     btn.style.setProperty('display', 'flex', 'important');
     btn.style.background = '#ef4444';
     const spanText = btn.querySelector('.btn-text');
-    if (spanText) spanText.textContent = 'Cancelar Chamada';
-    else btn.textContent = 'Cancelar Chamada';
+    if (spanText) spanText.textContent = 'Cancelar pedido';
+    else btn.textContent = 'Cancelar pedido';
   }
 }
 

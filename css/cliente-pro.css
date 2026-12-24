@@ -1,0 +1,212 @@
+/* ==========================================================================
+   HUBY - css/cliente-pro.css
+   Tela do passageiro por etapas (destino → parada → categoria → pagamento → confirmar)
+   ========================================================================== */
+
+:root {
+  --hc-ac: #10B981;
+  --hc-ac-escuro: #04261B;
+  --hc-fundo: #111827;
+  --hc-card: #182131;
+  --hc-card2: #1A2333;
+  --hc-borda: #253246;
+  --hc-borda2: #2C394D;
+  --hc-texto: #EEF2F7;
+  --hc-sub: #93A1B5;
+  --hc-sel: #14261F;
+  --hc-amber: #F5B544;
+}
+
+.hc-display { font-family: "Plus Jakarta Sans", Inter, system-ui, sans-serif; }
+
+/* ---------- Painel de baixo ---------- */
+.client-dock-sheet.hc-dock {
+  background: var(--hc-fundo) !important;
+  border-top: 1px solid #222E41 !important;
+  border-radius: 30px 30px 0 0 !important;
+  padding: 10px 18px calc(env(safe-area-inset-bottom, 12px) + 16px) !important;
+  gap: 0 !important;
+  max-height: 80dvh !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  color: var(--hc-texto);
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+.hc-dock .sheet-drag-handle { width: 42px; height: 5px; background: #2C394D; margin: 0 auto 14px; }
+.hc-dock [hidden] { display: none !important; }
+.hc-dock button { font-family: inherit; }
+
+.hc-etapa { animation: hcSobe .5s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes hcSobe { from { opacity: 0; transform: translateY(22px); } }
+.hc-stg { animation: hcStg .45s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes hcStg { from { opacity: 0; transform: translateY(12px); } }
+.hc-tap { transition: transform .18s cubic-bezier(.2, .8, .2, 1), border-color .25s, background .25s; cursor: pointer; }
+.hc-tap:active { transform: scale(.97); }
+.hc-dock button:focus-visible, .hc-dock input:focus-visible, .hc-dock select:focus-visible { outline: 2px solid var(--hc-ac); outline-offset: 2px; }
+
+.hc-titulo { font-family: "Plus Jakarta Sans", Inter, sans-serif; font-weight: 700; font-size: 23px; letter-spacing: -.4px; margin: 0; color: var(--hc-texto); line-height: 1.2; }
+.hc-sub { font-size: 14px; color: var(--hc-sub); margin: 4px 0 16px; line-height: 1.4; }
+.hc-rotulo { font-size: 11px; color: var(--hc-sub); text-transform: uppercase; letter-spacing: .6px; }
+
+/* ---------- Barra de progresso das etapas ---------- */
+.hc-progresso { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.hc-voltar { width: 40px; height: 40px; border-radius: 50%; background: var(--hc-card2); border: 1px solid var(--hc-borda); color: var(--hc-texto); display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; }
+.hc-barras { flex: 1; display: flex; gap: 5px; }
+.hc-barras span { flex: 1; height: 4px; border-radius: 2px; background: var(--hc-borda); overflow: hidden; position: relative; }
+.hc-barras span::after { content: ""; position: absolute; inset: 0; width: 0; background: var(--hc-ac); border-radius: 2px; transition: width .6s cubic-bezier(.16, 1, .3, 1); }
+.hc-barras span.on::after { width: 100%; }
+.hc-passo { font-size: 12px; color: var(--hc-sub); min-width: 30px; text-align: right; }
+
+/* ---------- Etapa 1: partida e destino ---------- */
+#blocoResumo.hc-rota {
+  display: block !important;
+  background: var(--hc-card) !important;
+  border: 1px solid var(--hc-borda) !important;
+  border-radius: 20px !important;
+  padding: 4px 6px !important;
+  position: relative;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+.hc-rota::before { content: ""; position: absolute; left: 25px; top: 38px; bottom: 38px; width: 2px; background: repeating-linear-gradient(#3A4860 0 4px, transparent 4px 8px); }
+.hc-linha { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; }
+.hc-linha + .hc-linha { border-top: 1px solid var(--hc-borda); margin-left: 32px; padding-left: 0; }
+.hc-ponto { width: 12px; height: 12px; border-radius: 50%; background: var(--hc-ac); flex-shrink: 0; }
+.hc-ponto.fim { border-radius: 3px; background: #F2F5F9; }
+.hc-linha + .hc-linha .hc-ponto { margin-left: -26px; margin-right: 2px; }
+.hc-campo { flex: 1; min-width: 0; }
+.hc-campo input {
+  width: 100% !important; box-sizing: border-box; background: transparent !important; border: none !important;
+  color: var(--hc-texto) !important; font-size: 16px !important; font-weight: 500; padding: 2px 0 !important;
+  outline: none; box-shadow: none !important; font-family: inherit; height: auto !important;
+}
+.hc-campo input::placeholder { color: #A9B6C8; font-weight: 400; }
+.hc-selo { font-size: 11px; font-weight: 600; color: var(--hc-ac); border: 1px solid var(--hc-ac); border-radius: 8px; padding: 3px 7px; background: transparent; flex-shrink: 0; }
+.hc-mini { width: 38px; height: 38px; border-radius: 12px; border: none; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; font-weight: 700; }
+.hc-mini.voz { background: var(--hc-ac); color: var(--hc-ac-escuro); }
+.hc-mini.limpar { background: var(--hc-card2); color: var(--hc-sub); border: 1px solid var(--hc-borda); }
+
+#listaResultadosPesquisa.clean-results-dropdown { position: static !important; margin: 10px 0 0 !important; background: var(--hc-card) !important; border: 1px solid var(--hc-borda) !important; border-radius: 18px !important; max-height: 42dvh; overflow-y: auto; box-shadow: none !important; }
+
+.hc-atalhos { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.hc-atalhos::-webkit-scrollbar { display: none; }
+.hc-atalho { flex: 1 0 auto; min-width: 138px; max-width: 220px; display: flex; align-items: center; gap: 10px; padding: 11px 12px; background: var(--hc-card); border: 1px solid var(--hc-borda); border-radius: 16px; color: var(--hc-texto); text-align: left; }
+.hc-atalho .ic { width: 34px; height: 34px; border-radius: 11px; background: #222D40; color: #A9B6C8; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 16px; }
+.hc-atalho b { display: block; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.hc-atalho small { display: block; font-size: 11px; color: var(--hc-sub); }
+
+/* ---------- Opções (parada e pagamento) ---------- */
+.hc-opcao { width: 100%; display: flex; align-items: center; gap: 14px; padding: 13px 14px; margin-bottom: 10px; background: var(--hc-card); border: 1.5px solid var(--hc-borda); border-radius: 18px; color: var(--hc-texto); text-align: left; }
+.hc-opcao[aria-pressed="true"] { background: var(--hc-sel); border-color: var(--hc-ac); }
+.hc-opcao .ic { width: 42px; height: 42px; border-radius: 13px; background: #0F1622; color: var(--hc-ac); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; letter-spacing: .3px; flex-shrink: 0; }
+.hc-opcao .tx { flex: 1; min-width: 0; }
+.hc-opcao .tx b { display: block; font-weight: 600; font-size: 15px; }
+.hc-opcao .tx small { display: block; font-size: 13px; color: var(--hc-sub); margin-top: 1px; }
+.hc-opcao .marca { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--hc-borda); box-sizing: border-box; flex-shrink: 0; }
+.hc-opcao[aria-pressed="true"] .marca { border-color: var(--hc-ac); background: var(--hc-ac); box-shadow: inset 0 0 0 4px var(--hc-sel); }
+
+#btnAddParada.hc-opcao { font-size: inherit !important; height: auto !important; }
+.hc-paradas { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.hc-paradas .stop-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #1B1E14; border: 1px solid rgba(245, 181, 68, .35); border-radius: 14px; padding: 10px 12px; font-size: 13px; color: #E9DDB8; }
+.hc-paradas .stop-row strong { color: #FFF; font-weight: 600; }
+.hc-paradas .stop-remove-btn { width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .05); color: #CBD5E1; cursor: pointer; flex-shrink: 0; }
+
+/* ---------- Categorias ---------- */
+.hc-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.hc-cab .hc-titulo { font-size: 22px; }
+.hc-meta { font-size: 13px; color: var(--hc-sub); white-space: nowrap; }
+
+#sliderCategorias.hc-cats { display: flex !important; flex-direction: column !important; gap: 10px !important; overflow: visible !important; padding: 0 !important; margin: 0 0 6px !important; grid-template-columns: none !important; }
+.hc-cats .category-card-pro {
+  width: 100% !important; min-width: 0 !important; display: flex !important; flex-direction: row !important; align-items: center !important; gap: 14px !important;
+  padding: 12px 14px !important; background: var(--hc-card) !important; border: 1.5px solid var(--hc-borda) !important; border-radius: 18px !important;
+  color: var(--hc-texto) !important; text-align: left !important; box-shadow: none !important; transform: none; cursor: pointer;
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1), border-color .25s, background .25s;
+}
+.hc-cats .category-card-pro:active { transform: scale(.97); }
+.hc-cats .category-card-pro.active { background: var(--hc-sel) !important; border-color: var(--hc-ac) !important; }
+.hc-cats .cat-left { width: 58px !important; height: 46px !important; border-radius: 14px !important; background: #0F1622 !important; display: flex !important; align-items: center !important; justify-content: center !important; flex-shrink: 0; margin: 0 !important; }
+.hc-cats .cat-center { flex: 1 !important; min-width: 0; text-align: left !important; }
+.hc-cats .cat-center strong { display: block; font-weight: 600 !important; font-size: 15px !important; color: var(--hc-texto) !important; }
+.hc-cats .cat-center small { display: block; font-size: 13px; color: var(--hc-sub); margin-top: 1px; }
+.hc-cats .cat-right { text-align: right !important; flex-shrink: 0; }
+.hc-cats .cat-price-est { display: block; font-weight: 700 !important; font-size: 16px !important; color: var(--hc-texto) !important; background: none !important; padding: 0 !important; }
+.hc-cats .cat-right small { display: block; font-size: 12px; color: var(--hc-ac); margin-top: 2px; }
+.hc-bob { animation: hcBob 1.4s ease-in-out infinite; }
+@keyframes hcBob { 50% { transform: translateX(3px); } }
+.hc-raio { animation: hcRaio 1.8s ease-in-out infinite; }
+@keyframes hcRaio { 0%, 62%, 100% { opacity: 1; transform: none; } 68% { opacity: .25; transform: scale(1.3) rotate(-10deg); } 76% { opacity: 1; transform: scale(1.12); } }
+
+#alertaAltaDemanda { border-radius: 16px !important; margin: 0 0 12px !important; }
+
+/* Detalhes do HUBy Flash */
+#blocoDetalhesEntrega.hc-flash { background: #1B1A10 !important; border: 1px solid rgba(245, 181, 68, .35) !important; border-radius: 18px !important; padding: 14px !important; margin: 4px 0 8px !important; }
+.hc-flash .hc-flash-tit { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: #F7D58A; margin-bottom: 10px; }
+.hc-flash label { display: block; font-size: 12px; color: var(--hc-sub); margin: 8px 0 6px; }
+.hc-flash input, .hc-flash select {
+  width: 100% !important; box-sizing: border-box; height: 48px !important; background: var(--hc-card) !important; border: 1px solid var(--hc-borda2) !important;
+  border-radius: 14px !important; color: var(--hc-texto) !important; padding: 0 14px !important; font-size: 15px !important; font-family: inherit; margin: 0 !important; outline: none;
+}
+.hc-flash .hc-dica { font-size: 12px; color: #C9B98A; margin: 10px 0 0; line-height: 1.4; }
+
+/* ---------- Pagamento e cupom ---------- */
+.hc-link { background: transparent; border: none; color: var(--hc-ac); font-size: 14px; font-weight: 600; padding: 6px 0; cursor: pointer; }
+#btnAplicarCupom.hc-link { display: inline-flex !important; align-items: center; gap: 6px; width: auto !important; height: auto !important; border: none !important; background: transparent !important; box-shadow: none !important; }
+#tagCupomAtivo { background: #12271F !important; border: 1px dashed var(--hc-ac) !important; color: var(--hc-texto) !important; border-radius: 14px !important; padding: 10px 14px !important; font-size: 14px !important; margin: 4px 0 0 !important; }
+
+/* ---------- Confirmar ---------- */
+.hc-resumo { background: var(--hc-card); border: 1px solid var(--hc-borda); border-radius: 18px; padding: 14px 16px; }
+.hc-resumo .lin { display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.hc-resumo .lin + .lin { margin-top: 10px; }
+.hc-resumo .lin span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-resumo .p1 { width: 10px; height: 10px; border-radius: 50%; background: var(--hc-ac); flex-shrink: 0; }
+.hc-resumo .p2 { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--hc-amber); box-sizing: border-box; flex-shrink: 0; }
+.hc-resumo .p3 { width: 10px; height: 10px; border-radius: 2px; background: #F2F5F9; flex-shrink: 0; }
+.hc-resumo hr { border: none; height: 1px; background: var(--hc-borda); margin: 14px 0; }
+.hc-resumo .val { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: #C9D3E0; margin-bottom: 6px; }
+.hc-resumo .val .verde { color: var(--hc-ac); }
+.hc-resumo .tot { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 8px; }
+.hc-resumo .tot b { font-weight: 600; }
+.hc-resumo .tot strong { font-family: "Plus Jakarta Sans", Inter, sans-serif; font-weight: 700; font-size: 22px; }
+
+.hc-extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.hc-extras > div { position: relative; }
+.hc-extras .btn-dock-quick-pill { width: 100% !important; height: 46px !important; background: transparent !important; border: 1px solid var(--hc-borda2) !important; border-radius: 14px !important; color: #C9D3E0 !important; font-size: 14px !important; display: flex !important; align-items: center; justify-content: center; gap: 8px; box-shadow: none !important; }
+.hc-extras .btn-clear-badge { position: absolute; top: -7px; right: -5px; }
+.hc-dock .badge-nota-motorista { border-radius: 12px !important; margin: 10px 0 0 !important; font-size: 13px !important; }
+
+/* ---------- Botões principais ---------- */
+.hc-btn-principal { width: 100%; height: 56px; margin-top: 14px; background: var(--hc-ac); color: var(--hc-ac-escuro); border: none; border-radius: 18px; font-size: 16px; font-weight: 700; cursor: pointer; }
+.hc-btn-principal:disabled { opacity: .55; }
+
+#btnPedirHuby.hc-chamar {
+  width: 100% !important; height: 58px !important; margin-top: 14px !important; border-radius: 18px !important; border: none !important;
+  background: var(--hc-ac); color: var(--hc-ac-escuro) !important; font-size: 16px !important; font-weight: 700 !important;
+  justify-content: space-between !important; align-items: center; padding: 0 20px !important; box-shadow: 0 10px 26px rgba(16, 185, 129, .25) !important;
+  position: relative; overflow: hidden;
+}
+#btnPedirHuby.hc-chamar::after { content: ""; position: absolute; top: 0; bottom: 0; width: 60px; left: -80px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .35), transparent); transform: skewX(-20deg); animation: hcBrilho 2.8s ease-in-out 1s infinite; }
+@keyframes hcBrilho { to { left: 120%; } }
+#btnPedirHuby.hc-chamar .btn-price-preview { background: rgba(4, 38, 27, .14) !important; color: var(--hc-ac-escuro) !important; border-radius: 10px; padding: 5px 10px; font-weight: 700; }
+/* Durante a busca o mesmo botão vira "Cancelar chamada": discreto, sem preço e sem brilho */
+#dockCliente[data-etapa="corrida"] #btnPedirHuby.hc-chamar { background: transparent !important; border: 1px solid #4A2529 !important; color: #FCA5A5 !important; box-shadow: none !important; justify-content: center !important; height: 48px !important; font-size: 15px !important; }
+#dockCliente[data-etapa="corrida"] #btnPedirHuby.hc-chamar::after { display: none; }
+#dockCliente[data-etapa="corrida"] #btnPedirHuby.hc-chamar .btn-price-preview { display: none !important; }
+#btnPedirHuby.hc-chamar:disabled { opacity: .7; }
+
+/* ---------- Procurando motorista ---------- */
+#cardStatusViagem.hc-buscando { background: transparent !important; border: none !important; padding: 4px 0 0 !important; box-shadow: none !important; text-align: center; }
+.hc-pontos { margin-bottom: 12px; }
+.hc-pontos span { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--hc-ac); margin: 0 3px; animation: hcPula 1.2s ease-in-out infinite; }
+.hc-pontos span:nth-child(2) { animation-delay: .15s; }
+.hc-pontos span:nth-child(3) { animation-delay: .3s; }
+@keyframes hcPula { 50% { transform: translateY(-5px); opacity: .4; } }
+#cardStatusViagem.hc-buscando #statusTitulo { font-family: "Plus Jakarta Sans", Inter, sans-serif; font-weight: 700; font-size: 22px; margin: 0; color: var(--hc-texto); }
+#cardStatusViagem.hc-buscando #statusDescricao { display: block; font-size: 14px; color: var(--hc-sub); margin: 6px 0 16px; }
+.hc-trilho { height: 4px; border-radius: 2px; background: var(--hc-borda); overflow: hidden; }
+.hc-trilho span { display: block; width: 40%; height: 4px; background: var(--hc-ac); border-radius: 2px; animation: hcCorre 1.6s cubic-bezier(.65, 0, .35, 1) infinite; }
+@keyframes hcCorre { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hc-dock *, .hc-dock *::before, .hc-dock *::after { animation: none !important; transition: none !important; }
+}

@@ -28,6 +28,9 @@
   <link rel="stylesheet" href="./css/huby-pro.css?v=1.0.0">
   <link rel="stylesheet" href="./css/ia.css?v=1.0.0">
   <link rel="stylesheet" href="./css/alertas.css?v=1.0.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+  <link rel="stylesheet" href="./css/cliente-pro.css?v=1.0.0">
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
@@ -381,157 +384,216 @@
     💬
   </button>
 
-  <!-- DOCK INFERIOR ÚNICO E LIMPO -->
-  <section class="client-dock-sheet pro-dock">
+  <!-- PAINEL DO PASSAGEIRO POR ETAPAS: destino → parada → categoria → pagamento → confirmar -->
+  <section class="client-dock-sheet pro-dock hc-dock" id="dockCliente" data-etapa="inicio">
     <div class="sheet-drag-handle"></div>
 
-    <!-- LISTA DE RESULTADOS DA BUSCA -->
-    <ul id="listaResultadosPesquisa" class="clean-results-dropdown" style="display: none;"></ul>
+    <!-- Barra de progresso (aparece da etapa 2 em diante) -->
+    <div class="hc-progresso" id="hcProgresso" hidden>
+      <button type="button" id="hcVoltar" class="hc-voltar hc-tap" aria-label="Voltar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      </button>
+      <div class="hc-barras" id="hcBarras"><span></span><span></span><span></span><span></span></div>
+      <span class="hc-passo" id="hcPasso"></span>
+    </div>
 
-    <!-- CARTÃO ÚNICO DE PARTIDA E DESTINO -->
-    <div id="blocoResumo" class="clean-route-box">
-      <div
-        style="width: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 14px 0; flex-shrink: 0;">
-        <span
-          style="width: 10px; height: 10px; border-radius: 50%; background: #10B981; box-shadow: 0 0 8px rgba(16,185,129,0.8); flex-shrink: 0;"></span>
-        <span
-          style="width: 2px; flex: 1; background: linear-gradient(180deg, #10B981 0%, #EF4444 100%); margin: 3px 0; border-radius: 2px;"></span>
-        <span
-          style="width: 10px; height: 10px; border-radius: 50%; background: #EF4444; box-shadow: 0 0 8px rgba(239,68,68,0.8); flex-shrink: 0;"></span>
-      </div>
+    <!-- ETAPA 1: PARA ONDE VAMOS -->
+    <div class="hc-etapa" data-etapas="inicio">
+      <h2 class="hc-titulo">Para onde vamos hoje?</h2>
+      <p class="hc-sub">Corridas de carro, moto e entregas em minutos.</p>
 
-      <div class="clean-route-inputs">
-        <div class="clean-input-row">
-          <input type="text" id="inputOrigemLocal" placeholder="📍 Minha localização atual (GPS)" autocomplete="off" />
-          <button type="button" id="btnUsarMeuGPSOrigem" class="clean-mini-btn" style="color: #10B981; display: none;"
-            title="Voltar ao meu GPS">GPS</button>
+      <div id="blocoResumo" class="hc-rota">
+        <div class="hc-linha">
+          <span class="hc-ponto"></span>
+          <div class="hc-campo">
+            <div class="hc-rotulo">Partida</div>
+            <input type="text" id="inputOrigemLocal" placeholder="Minha localização atual" autocomplete="off" aria-label="Local de partida" />
+          </div>
+          <button type="button" id="btnUsarMeuGPSOrigem" class="hc-selo hc-tap" style="display: none;" title="Voltar ao meu GPS">GPS</button>
         </div>
-
-        <div class="clean-input-row">
-          <input type="text" id="inputPesquisaLocal" placeholder="Para onde você vai?" autocomplete="off" />
-          <button type="button" id="btnBuscaIA" class="clean-mini-btn" aria-label="Buscar por voz"
-            title="Falar destino por voz" style="color: #38BDF8; background: rgba(56, 189, 248, 0.14);">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-              stroke-linecap="round" stroke-linejoin="round">
+        <div class="hc-linha">
+          <span class="hc-ponto fim"></span>
+          <div class="hc-campo">
+            <input type="text" id="inputPesquisaLocal" placeholder="Para onde você vai?" autocomplete="off" aria-label="Destino" />
+          </div>
+          <button type="button" id="btnLimparPesquisa" class="hc-mini limpar hc-tap" style="display: none;" aria-label="Limpar destino">✕</button>
+          <button type="button" id="btnBuscaIA" class="hc-mini voz hc-tap" aria-label="Falar o destino por voz" title="Falar destino por voz">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
               <line x1="12" y1="19" x2="12" y2="23"></line>
-              <line x1="8" y1="23" x2="16" y2="23"></line>
             </svg>
           </button>
-          <button type="button" id="btnLimparPesquisa" class="clean-mini-btn" style="display: none;">✕</button>
-          <button type="button" id="btnAddParada" class="clean-mini-btn" style="color: #38BDF8;">+ Parada</button>
         </div>
-
         <span id="txtDestinoSelecionado" style="display: none;">Selecione no mapa ou pesquise</span>
-        <div id="containerParadasIntermediarias"></div>
       </div>
+
+      <!-- Resultados da busca de endereço -->
+      <ul id="listaResultadosPesquisa" class="clean-results-dropdown" style="display: none;"></ul>
+
+      <!-- Casa, Trabalho e destinos recentes -->
+      <div class="hc-atalhos" id="hcAtalhos" hidden></div>
     </div>
 
-    <!-- ALERTA DE ALTA DEMANDA (DINÂMICA) -->
-    <div id="alertaAltaDemanda"
-      style="display: none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 14px; padding: 10px 14px; margin-bottom: 12px; align-items: center; gap: 10px; animation: popInSponsor 0.3s ease;">
-      <span style="font-size: 22px; animation: pulse 2s infinite;">📈</span>
-      <div>
-        <strong style="color: #F59E0B; font-size: 13px; display: block; margin-bottom: 2px;">Alta Demanda na
-          Região</strong>
-        <small style="color: #FCD34D; font-size: 11px; line-height: 1.3; display: block;" id="txtMultiplicadorDemanda">
-          Horário de pico. Os preços estão multiplicados por x1,0.
-        </small>
-      </div>
-    </div>
+    <!-- ETAPA 2: PARADA NO CAMINHO -->
+    <div class="hc-etapa" data-etapas="parada" hidden>
+      <h2 class="hc-titulo">Vai passar em algum lugar?</h2>
+      <p class="hc-sub">Você pode adicionar até 2 paradas no caminho. O valor é recalculado na hora.</p>
 
-    <!-- CATEGORIAS -->
-    <div class="categories-container" id="sliderCategorias">
-      <div class="category-card-pro active" data-id="carro">
-        <div class="cat-left"><span class="cat-emoji">🚗</span></div>
-        <div class="cat-center">
-          <div class="cat-name-row"><strong>HUBy Carro</strong></div>
-        </div>
-        <div class="cat-right"><span class="cat-price-est" id="priceEstCarro">--</span></div>
-      </div>
-
-      <div class="category-card-pro" data-id="moto">
-        <div class="cat-left"><span class="cat-emoji">🏍️</span></div>
-        <div class="cat-center">
-          <div class="cat-name-row"><strong>HUBy Moto</strong></div>
-        </div>
-        <div class="cat-right"><span class="cat-price-est" id="priceEstMoto">--</span></div>
-      </div>
-
-      <div class="category-card-pro" data-id="entrega">
-        <div class="cat-left"><span class="cat-emoji">📦</span></div>
-        <div class="cat-center">
-          <div class="cat-name-row"><strong>HUBy Flash</strong></div>
-        </div>
-        <div class="cat-right"><span class="cat-price-est" id="priceEstEntrega">--</span></div>
-      </div>
-    </div>
-
-    <div id="blocoDetalhesEntrega" style="display: none;" class="delivery-details-pro">
-      <div class="delivery-header-title">📋 Especificações da Encomenda</div>
-      <input type="text" id="inputRecebedor" placeholder="Nome e telefone de quem vai receber" />
-      <select id="selectTipoItem">
-        <option value="" disabled selected>O que você vai enviar?</option>
-        <option value="documento">📄 Documentos / Chaves (Envelope)</option>
-        <option value="pequeno">📦 Pacote Pequeno (Até 5kg)</option>
-        <option value="medio">🛍️ Compras / Volumes Médios (Até 15kg)</option>
-        <option value="fragil">🍷 Frágil / Bolos / Delicado</option>
-      </select>
-    </div>
-
-    <!-- AÇÕES DIRETAS LIMPAS: CUPOM, OBSERVAÇÃO E AGENDAR -->
-    <div class="dock-quick-actions-row pro-actions"
-      style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
-      <button type="button" id="btnAplicarCupom" class="btn-dock-quick-pill modern-pill" title="Adicionar Cupom">
-        <span class="pill-icon">🏷️</span>
-        <span class="pill-text" id="lblBtnCupom">Cupom</span>
+      <button type="button" id="hcSemParada" class="hc-opcao hc-tap hc-stg" aria-pressed="true" style="animation-delay: .08s;">
+        <span class="ic" style="font-size: 20px;">→</span>
+        <span class="tx"><b>Não, vou direto</b><small>Sem parada extra</small></span>
+        <span class="marca"></span>
+      </button>
+      <button type="button" id="btnAddParada" class="hc-opcao hc-tap hc-stg" aria-pressed="false" style="animation-delay: .16s;">
+        <span class="ic" style="font-size: 22px; color: #F5B544;">+</span>
+        <span class="tx"><b>Sim, adicionar parada</b><small>Farmácia, banco, buscar alguém...</small></span>
+        <span class="marca"></span>
       </button>
 
-      <div style="position: relative;">
-        <button type="button" id="btnAdicionarNotaMotorista" class="btn-dock-quick-pill modern-pill"
-          style="width: 100%;" title="Observação para o motorista">
-          <span class="pill-icon">📝</span>
-          <span class="pill-text">Obs</span>
-        </button>
-        <button type="button" id="btnLimparNotaMotorista" class="btn-clear-badge" style="display: none;">✕</button>
+      <div id="containerParadasIntermediarias" class="hc-paradas"></div>
+
+      <button type="button" id="hcContinuarParada" class="hc-btn-principal hc-tap">Continuar</button>
+    </div>
+
+    <!-- ETAPA 3: CATEGORIA -->
+    <div class="hc-etapa" data-etapas="categoria" hidden>
+      <div class="hc-cab">
+        <h2 class="hc-titulo">Escolha sua viagem</h2>
+        <span class="hc-meta" id="hcMetaRota"></span>
       </div>
 
-      <div style="position: relative;">
-        <button type="button" id="btnAgendarViagem" class="btn-dock-quick-pill modern-pill" style="width: 100%;"
-          title="Agendar solicitação">
-          <span class="pill-icon">⏰</span>
-          <span class="pill-text">Agendar</span>
-        </button>
-        <button type="button" id="btnLimparAgendamento" class="btn-clear-badge" style="display: none;">✕</button>
-      </div>
-    </div>
-
-    <!-- BADGES ATIVOS SINCRONIZADOS -->
-    <div id="txtNotaMotoristaBadge" class="badge-nota-motorista" style="display: none;"></div>
-    <div id="txtAgendamentoBadge" class="badge-nota-motorista"
-      style="display: none; background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.4); color: #FBBF24;">
-    </div>
-    <div id="tagCupomAtivo" class="badge-nota-motorista"
-      style="display: none; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.4); color: #10B981;">
-    </div>
-
-    <div id="cardStatusViagem" class="active-ride-card modern-radar" style="display: none;">
-      <div class="ride-header">
-        <div class="pulse-radar"></div>
-        <div class="radar-texts">
-          <h4 id="statusTitulo">Buscando motoristas parceiros...</h4>
-          <span id="statusDescricao">Conectando aos veículos mais próximos.</span>
+      <!-- Alta demanda (dinâmica) -->
+      <div id="alertaAltaDemanda"
+        style="display: none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); padding: 10px 14px; align-items: center; gap: 10px;">
+        <span style="font-size: 22px;">📈</span>
+        <div>
+          <strong style="color: #F59E0B; font-size: 13px; display: block; margin-bottom: 2px;">Alta procura na região</strong>
+          <small style="color: #FCD34D; font-size: 12px; line-height: 1.3; display: block;" id="txtMultiplicadorDemanda">
+            Horário de pico.
+          </small>
         </div>
       </div>
+
+      <div class="categories-container hc-cats" id="sliderCategorias">
+        <div class="category-card-pro active hc-stg" data-id="carro" role="button" tabindex="0" style="animation-delay: .08s;">
+          <div class="cat-left">
+            <svg class="hc-bob" width="40" height="22" viewBox="0 0 40 22" aria-hidden="true"><path d="M4 15 L6 8 Q7 5 10 5 L28 5 Q31 5 33 8 L36 12 Q38 13 38 15 L38 16 Q38 17 37 17 L3 17 Q2 17 2 16 Z" fill="#E8EDF4"></path><path d="M10 7 L17 7 L17 11 L8 11 Z M19 7 L27 7 L31 11 L19 11 Z" fill="#1F2A3B"></path><circle cx="11" cy="17" r="3.4" fill="#0A0F17" stroke="#93A1B5" stroke-width="1.5"></circle><circle cx="30" cy="17" r="3.4" fill="#0A0F17" stroke="#93A1B5" stroke-width="1.5"></circle></svg>
+          </div>
+          <div class="cat-center"><strong>HUBy Carro</strong><small>Até 4 pessoas</small></div>
+          <div class="cat-right"><span class="cat-price-est" id="priceEstCarro">--</span></div>
+        </div>
+
+        <div class="category-card-pro hc-stg" data-id="moto" role="button" tabindex="0" style="animation-delay: .16s;">
+          <div class="cat-left">
+            <svg class="hc-bob" width="38" height="24" viewBox="0 0 38 24" fill="none" stroke="#E8EDF4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="17" r="5"></circle><circle cx="30" cy="17" r="5"></circle><path d="M8 17 L15 9 L24 9 L30 17 M20 9 L18 5 L13 5 M24 9 L27 4 L31 4"></path></svg>
+          </div>
+          <div class="cat-center"><strong>HUBy Moto</strong><small>Rápido, 1 passageiro</small></div>
+          <div class="cat-right"><span class="cat-price-est" id="priceEstMoto">--</span></div>
+        </div>
+
+        <div class="category-card-pro hc-stg" data-id="entrega" role="button" tabindex="0" style="animation-delay: .24s;">
+          <div class="cat-left">
+            <svg class="hc-raio" width="26" height="30" viewBox="0 0 24 28" aria-hidden="true"><path d="M14 1 L3 16 L11 16 L9 27 L21 11 L13 11 Z" fill="#F5B544"></path></svg>
+          </div>
+          <div class="cat-center"><strong>HUBy Flash</strong><small>Entrega de encomendas</small></div>
+          <div class="cat-right"><span class="cat-price-est" id="priceEstEntrega">--</span></div>
+        </div>
+      </div>
+
+      <!-- Dados da entrega (só no HUBy Flash) -->
+      <div id="blocoDetalhesEntrega" class="hc-flash" style="display: none;">
+        <div class="hc-flash-tit">
+          <svg width="16" height="18" viewBox="0 0 24 28" aria-hidden="true"><path d="M14 1 L3 16 L11 16 L9 27 L21 11 L13 11 Z" fill="#F5B544"></path></svg>
+          Dados da entrega
+        </div>
+        <label for="inputRecebedor">Quem vai receber (nome e telefone)</label>
+        <input type="text" id="inputRecebedor" maxlength="80" placeholder="Ex.: Maria, (89) 99999-9999" autocomplete="off" />
+        <label for="selectTipoItem">O que você vai enviar?</label>
+        <select id="selectTipoItem">
+          <option value="" disabled selected>Escolha o tipo de encomenda</option>
+          <option value="documento">📄 Documentos / Chaves (Envelope)</option>
+          <option value="pequeno">📦 Pacote Pequeno (Até 5kg)</option>
+          <option value="medio">🛍️ Compras / Volumes Médios (Até 15kg)</option>
+          <option value="fragil">🍷 Frágil / Bolos / Delicado</option>
+        </select>
+        <p class="hc-dica">O entregador busca no endereço de partida e leva até o destino. Para algo frágil, avise na observação.</p>
+      </div>
+
+      <button type="button" id="hcContinuarCategoria" class="hc-btn-principal hc-tap">Continuar</button>
     </div>
 
-    <div id="painelMotoristaAceitou" style="display: none; width: 100%;"></div>
+    <!-- ETAPA 4: PAGAMENTO -->
+    <div class="hc-etapa" data-etapas="pagamento" hidden>
+      <h2 class="hc-titulo" style="margin-bottom: 14px;">Como você vai pagar?</h2>
 
-    <button type="button" id="btnPedirHuby" class="btn-main-action pro-btn">
-      <span class="btn-text">Confirmar HUBy Carro</span>
-      <span class="btn-price-preview" id="txtPrecoEstimado">--</span>
-    </button>
+      <button type="button" class="hc-opcao hc-tap hc-stg" data-pagamento="pix" aria-pressed="true" style="animation-delay: .08s;">
+        <span class="ic">PIX</span>
+        <span class="tx"><b>Pix</b><small>QR Code na tela ao chegar ao destino</small></span>
+        <span class="marca"></span>
+      </button>
+      <button type="button" class="hc-opcao hc-tap hc-stg" data-pagamento="dinheiro" aria-pressed="false" style="animation-delay: .16s;">
+        <span class="ic">R$</span>
+        <span class="tx"><b>Dinheiro</b><small>Pague direto ao motorista</small></span>
+        <span class="marca"></span>
+      </button>
+      <button type="button" class="hc-opcao hc-tap hc-stg" data-pagamento="cartao" aria-pressed="false" style="animation-delay: .24s;">
+        <span class="ic">CARD</span>
+        <span class="tx"><b>Cartão na maquininha</b><small>Débito ou crédito com o motorista</small></span>
+        <span class="marca"></span>
+      </button>
+
+      <!-- Cupom -->
+      <button type="button" id="btnAplicarCupom" class="hc-link" title="Adicionar cupom">
+        <span>🏷️</span><span id="lblBtnCupom">Tenho um cupom</span>
+      </button>
+      <div id="tagCupomAtivo" class="badge-nota-motorista" style="display: none;"></div>
+
+      <button type="button" id="hcContinuarPagamento" class="hc-btn-principal hc-tap">Revisar corrida</button>
+    </div>
+
+    <!-- ETAPA 5: TUDO CERTO? -->
+    <div class="hc-etapa" data-etapas="confirmar" hidden>
+      <h2 class="hc-titulo" style="margin-bottom: 14px;">Tudo certo?</h2>
+      <div class="hc-resumo" id="hcResumo"></div>
+
+      <div class="hc-extras">
+        <div>
+          <button type="button" id="btnAdicionarNotaMotorista" class="btn-dock-quick-pill hc-tap" title="Observação para o motorista">
+            <span>📝</span><span>Observação</span>
+          </button>
+          <button type="button" id="btnLimparNotaMotorista" class="btn-clear-badge" style="display: none;" aria-label="Remover observação">✕</button>
+        </div>
+        <div>
+          <button type="button" id="btnAgendarViagem" class="btn-dock-quick-pill hc-tap" title="Agendar a corrida">
+            <span>⏰</span><span>Agendar</span>
+          </button>
+          <button type="button" id="btnLimparAgendamento" class="btn-clear-badge" style="display: none;" aria-label="Remover agendamento">✕</button>
+        </div>
+      </div>
+      <div id="txtNotaMotoristaBadge" class="badge-nota-motorista" style="display: none;"></div>
+      <div id="txtAgendamentoBadge" class="badge-nota-motorista"
+        style="display: none; background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.4); color: #FBBF24;"></div>
+    </div>
+
+    <!-- CORRIDA: PROCURANDO MOTORISTA E MOTORISTA A CAMINHO -->
+    <div data-etapas="corrida" hidden>
+      <div id="cardStatusViagem" class="hc-buscando" style="display: none;">
+        <div class="hc-pontos" aria-hidden="true"><span></span><span></span><span></span></div>
+        <h4 id="statusTitulo">Procurando motorista</h4>
+        <span id="statusDescricao">Avisando os motoristas mais perto de você.</span>
+        <div class="hc-trilho" aria-hidden="true"><span></span></div>
+      </div>
+      <div id="painelMotoristaAceitou" style="display: none; width: 100%;"></div>
+    </div>
+
+    <!-- BOTÃO CHAMAR (vira "Cancelar chamada" enquanto procura) -->
+    <div data-etapas="confirmar corrida" hidden>
+      <button type="button" id="btnPedirHuby" class="btn-main-action hc-chamar">
+        <span class="btn-text">Chamar HUBy Carro</span>
+        <span class="btn-price-preview" id="txtPrecoEstimado">--</span>
+      </button>
+    </div>
   </section>
 
   <!-- ==================== MODAIS MODERNOS HUBy ==================== -->
@@ -929,7 +991,9 @@
 
   <!-- ORQUESTRADOR CENTRAL -->
   <script src="./js/sessao-expirada.js?v=1.0.1"></script>
-  <script type="module" src="./js/app-cliente.js?v=16.0.0"></script>
+  <script type="module" src="./js/app-cliente.js?v=17.0.0"></script>
+  <!-- TELA POR ETAPAS (destino, parada, categoria, pagamento, confirmar) -->
+  <script type="module" src="./js/cliente/cliente-etapas.js?v=1.0.0"></script>
   <script type="module" src="./js/util/excluir-conta.js?v=1.0.0"></script>
   <!-- INTELIGÊNCIA ARTIFICIAL E COMANDOS DE VOZ DO PASSAGEIRO -->
   <script type="module" src="./js/ia/cliente-ia.js?v=2.0.0"></script>
