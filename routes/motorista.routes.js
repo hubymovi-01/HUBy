@@ -1,5 +1,6 @@
 // routes/motorista.routes.js - Perfil, Pausa, Destino, Selfie, Extrato, Ganhos e Saque do Motorista HUBy
 import express from 'express';
+import crypto from 'crypto';
 import { sql } from '../db.js';
 import { autenticarToken } from './pedidos.routes.js';
 import { lerTarifasDoBanco } from './admin.routes.js';
@@ -147,43 +148,88 @@ router.get('/zonas-risco', autenticarToken, async (req, res) => {
 });
 
 // ============================================================================
-// 0. SELFIE AO FICAR ONLINE
-// A IA confere se é um rosto real e se é a mesma pessoa da foto do cadastro.
-// Foto de mão, objeto, outra pessoa ou de outra tela é RECUSADA.
+// 0. PROVA DE VIDA AO FICAR ONLINE (estilo banco)
+// 1) O app pede um DESAFIO: o servidor sorteia o lado (esquerda/direita) e dá um código
+//    que vale 3 minutos e só pode ser usado uma vez.
+// 2) O app filma o rosto ao vivo, manda a foto de frente e a foto virada.
+// 3) A IA confere: rosto real, sem tela, mesma pessoa nas duas fotos e no cadastro.
+// Foto de mão, objeto, outra pessoa, foto parada ou de outra tela é RECUSADA.
 // ============================================================================
 const tentativasSelfie = new Map(); // motoristaId -> horários das últimas tentativas
+const pedidosDesafio = new Map();   // motoristaId -> horários dos últimos desafios
+const desafiosAtivos = new Map();   // código -> { motId, lado, expira }
 const MAX_TENTATIVAS_SELFIE = 6;
+const MAX_DESAFIOS = 12;
 const JANELA_TENTATIVAS_MS = 10 * 60 * 1000;
+const VALIDADE_DESAFIO_MS = 3 * 60 * 1000;
 
-function podeTentarSelfie(motId) {
+function dentroDoLimite(mapa, motId, maximo) {
   const agora = Date.now();
-  const lista = (tentativasSelfie.get(motId) || []).filter((t) => agora - t < JANELA_TENTATIVAS_MS);
-  if (lista.length >= MAX_TENTATIVAS_SELFIE) {
-    tentativasSelfie.set(motId, lista);
+  const lista = (mapa.get(motId) || []).filter((t) => agora - t < JANELA_TENTATIVAS_MS);
+  if (lista.length >= maximo) {
+    mapa.set(motId, lista);
     return false;
   }
   lista.push(agora);
-  tentativasSelfie.set(motId, lista);
+  mapa.set(motId, lista);
   return true;
 }
 
-// Limpa a memória de tentativas antigas de vez em quando
+// Limpa a memória de tentativas e desafios antigos de vez em quando
 setInterval(() => {
   const agora = Date.now();
-  for (const [id, lista] of tentativasSelfie) {
-    if (!lista.some((t) => agora - t < JANELA_TENTATIVAS_MS)) tentativasSelfie.delete(id);
+  for (const mapa of [tentativasSelfie, pedidosDesafio]) {
+    for (const [id, lista] of mapa) {
+      if (!lista.some((t) => agora - t < JANELA_TENTATIVAS_MS)) mapa.delete(id);
+    }
   }
-}, 30 * 60 * 1000).unref();
+  for (const [codigo, d] of desafiosAtivos) {
+    if (d.expira < agora) desafiosAtivos.delete(codigo);
+  }
+}, 5 * 60 * 1000).unref();
+
+router.get('/prova-de-vida/desafio', ...doMotorista, (req, res) => {
+  const motId = String(req.motorista.id);
+  if (!dentroDoLimite(pedidosDesafio, motId, MAX_DESAFIOS)) {
+    return res.status(429).json({ erro: 'Muitas tentativas seguidas. Aguarde 10 minutos e tente de novo.' });
+  }
+  // Um desafio por vez: o anterior deste motorista deixa de valer
+  for (const [codigo, d] of desafiosAtivos) {
+    if (d.motId === motId) desafiosAtivos.delete(codigo);
+  }
+  const codigo = crypto.randomBytes(18).toString('hex');
+  const lado = crypto.randomInt(2) === 0 ? 'esquerda' : 'direita';
+  desafiosAtivos.set(codigo, { motId, lado, expira: Date.now() + VALIDADE_DESAFIO_MS });
+  return res.json({ sucesso: true, codigo, lado, validadeSegundos: VALIDADE_DESAFIO_MS / 1000 });
+});
 
 router.post('/verificar-selfie', ...doMotorista, async (req, res) => {
   try {
+    const motId = String(req.motorista.id);
     const selfie = String(req.body?.selfie_base64 || '').trim();
-    if (!ehImagemBase64(selfie, MAX_SELFIE_CHARS)) {
-      return res.status(400).json({ erro: 'Selfie inválida ou muito grande. Capture novamente pela câmera.' });
+    const prova = req.body?.prova || {};
+    const fotoVirada = String(prova.foto_virada || '').trim();
+    const codigo = String(prova.codigo || '');
+
+    // O app antigo (só selfie) não passa mais: precisa da prova de vida
+    if (!codigo || !fotoVirada) {
+      return res.status(400).json({ erro: 'Atualize o app para fazer a verificação de identidade.', precisaAtualizar: true });
+    }
+    if (!ehImagemBase64(selfie, MAX_SELFIE_CHARS) || !ehImagemBase64(fotoVirada, MAX_SELFIE_CHARS)) {
+      return res.status(400).json({ erro: 'Imagem inválida ou muito grande. Faça a verificação novamente.' });
     }
 
-    const motId = String(req.motorista.id);
-    if (!podeTentarSelfie(motId)) {
+    // O código do desafio só vale uma vez, para este motorista, dentro do prazo
+    const desafio = desafiosAtivos.get(codigo);
+    desafiosAtivos.delete(codigo);
+    if (!desafio || desafio.motId !== motId || desafio.expira < Date.now()) {
+      return res.status(400).json({ erro: 'A verificação expirou. Comece de novo.', desafioExpirado: true });
+    }
+    if (String(prova.lado || '') !== desafio.lado) {
+      return res.status(400).json({ erro: 'Desafio incorreto. Comece de novo.', desafioExpirado: true });
+    }
+
+    if (!dentroDoLimite(tentativasSelfie, motId, MAX_TENTATIVAS_SELFIE)) {
       return res.status(429).json({ erro: 'Muitas tentativas seguidas. Aguarde 10 minutos e tente de novo.' });
     }
 
@@ -191,11 +237,11 @@ router.post('/verificar-selfie', ...doMotorista, async (req, res) => {
     const fotoPerfil = String(req.motorista.foto_perfil_url || '');
     const referencia = ehImagemBase64(fotoPerfil, MAX_FOTO_CHARS * 2) ? fotoPerfil : null;
 
-    const resultado = await verificarSelfieMotoristaIA({ selfie, referencia });
+    const resultado = await verificarSelfieMotoristaIA({ selfie, fotoVirada, referencia });
     const ip = String(req.ip || '').slice(0, 50);
 
     if (resultado.decisao === 'recusada') {
-      // A foto recusada NÃO é guardada (dado biométrico); fica só o registro da tentativa
+      // As fotos recusadas NÃO são guardadas (dado biométrico); fica só o registro da tentativa
       await sql`
         INSERT INTO verificacoes_selfie_motorista (motorista_id, selfie_url, ip_origem, resultado)
         VALUES (${motId}, 'nao_guardada', ${ip}, 'recusada');
@@ -207,6 +253,7 @@ router.post('/verificar-selfie', ...doMotorista, async (req, res) => {
       ? 'revisar'
       : (resultado.comparou ? 'aprovada' : 'aprovada_sem_referencia');
 
+    // Guarda só a foto de frente (a virada serve apenas para a prova de vida)
     await sql`
       UPDATE motoristas
       SET ultima_selfie_url = ${selfie}, ultima_selfie_em = CURRENT_TIMESTAMP
@@ -231,8 +278,8 @@ router.post('/verificar-selfie', ...doMotorista, async (req, res) => {
 
     return res.status(201).json({ sucesso: true, verificadoEm: new Date().toISOString(), resultado: rotulo });
   } catch (err) {
-    console.error('Erro ao registrar selfie:', err);
-    return res.status(500).json({ erro: 'Falha ao validar selfie no servidor.' });
+    console.error('Erro na prova de vida:', err);
+    return res.status(500).json({ erro: 'Falha ao validar a verificação no servidor.' });
   }
 });
 
@@ -594,6 +641,6 @@ router.post('/saque', ...doMotorista, async (req, res) => {
     console.error('Erro ao processar saque:', err);
     if (!res.headersSent) res.status(500).json({ erro: 'Falha ao processar saque.' });
   }
-}); 
+});
 
 export default router;
